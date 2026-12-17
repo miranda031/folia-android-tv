@@ -405,7 +405,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                 colors={shaderColors.mesh}
                 audioPower={audioPower}
                 audioBands={audioBands}
-                paused={paused}
+                paused={paused || staticMode}
             />
         );
     }

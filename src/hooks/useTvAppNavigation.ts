@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { isAndroidTv } from '../platform/runtime';
-import { useBravaisSeamStore } from '../library/suites/bravais/bravaisSeamLevel';
+import { tvWallControls } from '../utils/tvWallControls';
 import {
     dispatchTvEnterBubble,
     dispatchTvKeyCapture,
@@ -48,15 +48,14 @@ export function useTvAppNavigation(): void {
                 );
                 if (bravaisStage) {
                     const seamTab = bravaisStage.querySelector<HTMLButtonElement>('.bravais-seam-tab');
-                    const seamStore = useBravaisSeamStore.getState();
+                    const wall = tvWallControls(bravaisStage);
                     if (seamTab && isTvFocusableVisible(seamTab)) {
                         seamTab.click();
                         focusBravaisSeamWhenReady(bravaisStage);
                         return;
                     }
-                    if (seamStore.level !== 'full') {
-                        if (seamStore.level === 'hidden') seamStore.restore();
-                        else seamStore.setLevel('full');
+                    if (wall && wall.level() !== 'full') {
+                        wall.open();
                         focusBravaisSeamWhenReady(bravaisStage);
                         return;
                     }

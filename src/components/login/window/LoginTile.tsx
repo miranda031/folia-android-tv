@@ -115,6 +115,7 @@ export const LoginTile: React.FC<LoginTileProps> = ({
     return (
         <div
             ref={tileRef}
+            data-login-tile
             className={`st-t-move relative h-[200px] w-[200px] shrink-0 overflow-hidden rounded-xl transition-colors ${onWhite ? 'bg-white' : framed ? 'shadow-[inset_0_0_0_1px_var(--st-line2)]' : 'bg-[var(--st-card)] shadow-[0_0_0_1px_var(--st-line)]'}`}
             style={{ '--login-edge': 'var(--st-card)' } as React.CSSProperties}
         >

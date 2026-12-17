@@ -20,8 +20,8 @@ export type TvHomeNavItem = {
     id: string;
     /** 取控件的 DOM 元素；控件不在了就当它不存在。 */
     getElement: () => HTMLElement | null;
-    /** 焦点移到这个控件上时要做的事（切页签等）。 */
-    onFocus?: () => void;
+    /** Only tabs have a page to open before entering the content. */
+    selectTab?: () => void;
 };
 
 type TvHomeNavigationOptions = {
@@ -59,6 +59,52 @@ export const useTvHomeNavigation = ({
     const latest = useRef({ items, bottomItems, resolveEnterItemId, focusContent, resolveSpatialRoot });
     latest.current = { items, bottomItems, resolveEnterItemId, focusContent, resolveSpatialRoot };
 
+    // A held direction can cross several tabs. Mount only the page the listener enters.
+    const pendingTab = useRef<HTMLElement | null>(null);
+    const waitingTab = useRef<HTMLElement | null>(null);
+    const selected = resolveEnterItemId();
+    useEffect(() => {
+        const opener = pendingTab.current;
+        pendingTab.current = null;
+        if (!opener || !isActive || opener !== document.activeElement
+            || opener !== latest.current.items.find(item => item.id === selected)?.getElement()) return;
+
+        const content = opener.closest('[data-tv-content]')?.querySelector('[data-folia-home-content]');
+        const loading = () => content?.querySelector('[aria-busy="true"]')
+            && !content.querySelector('[data-explore-card], [data-grid3d-index]');
+        const enter = () => {
+            if (opener === document.activeElement && !hasActiveTvOverlayOrHigherView()) latest.current.focusContent();
+        };
+        // The first commit may still show the previous account's empty state.
+        // Let the page's effects start loading before choosing a fallback button.
+        let observer: MutationObserver | undefined;
+        let frame: number | undefined;
+        const cancel = () => {
+            waitingTab.current = null;
+            if (frame !== undefined) window.cancelAnimationFrame(frame);
+            observer?.disconnect();
+            opener.removeEventListener('blur', cancel);
+        };
+        const check = () => {
+            frame = undefined;
+            if (content && loading()) {
+                observer = new MutationObserver(() => {
+                    if (loading()) return;
+                    observer?.disconnect();
+                    frame = window.requestAnimationFrame(check);
+                });
+                observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+                return;
+            }
+            cancel();
+            enter();
+        };
+        waitingTab.current = opener;
+        opener.addEventListener('blur', cancel);
+        frame = window.requestAnimationFrame(check);
+        return cancel;
+    }, [selected, isActive]);
+
     useEffect(() => {
         if (!isActive) return;
 
@@ -83,6 +129,7 @@ export const useTvHomeNavigation = ({
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.ctrlKey || event.altKey || event.metaKey) return;
             const key = event.key;
+            if (!ARROW_KEYS.has(key) && key !== 'Escape') return;
 
             // 存在任何更高层级的弹窗、工作台、播放页、集合网格或全屏搜索时，无条件让权给 tvNavigationEngine
             if (hasActiveTvOverlayOrHigherView()) {
@@ -99,7 +146,6 @@ export const useTvHomeNavigation = ({
             }
 
             if (document.querySelector('[data-folia-exit-modal="true"], [data-folia-playback-prompt="true"], [data-testid="playback-entry-view-prompt"]')) return;
-            if (!ARROW_KEYS.has(key) && key !== 'Escape') return;
 
             const itemsNow = latest.current.items;
             const bottomNow = latest.current.bottomItems ?? [];
@@ -119,7 +165,6 @@ export const useTvHomeNavigation = ({
                     const target = itemsNow.find(item => item.id === latest.current.resolveEnterItemId())
                         ?? itemsNow[0];
                     target?.getElement()?.focus({ preventScroll: true });
-                    target?.onFocus?.();
                     return;
                 }
                 return;
@@ -134,7 +179,6 @@ export const useTvHomeNavigation = ({
                 const el = rescueTarget?.getElement();
                 if (el) {
                     focusTvElement(el);
-                    rescueTarget.onFocus?.();
                 }
                 return;
             }
@@ -172,7 +216,6 @@ export const useTvHomeNavigation = ({
                     ?? itemsNow[0];
                 if (!target) return;
                 target.getElement()?.focus({ preventScroll: true });
-                target.onFocus?.();
                 return;
             }
 
@@ -196,7 +239,14 @@ export const useTvHomeNavigation = ({
                     return;
                 }
                 event.stopPropagation();
-                latest.current.focusContent();
+                if (waitingTab.current === active) return;
+                const item = itemsNow[activeIndex];
+                if (item.selectTab && item.id !== latest.current.resolveEnterItemId()) {
+                    pendingTab.current = active instanceof HTMLElement ? active : null;
+                    item.selectTab();
+                } else {
+                    latest.current.focusContent();
+                }
                 return;
             }
 
@@ -264,7 +314,6 @@ function moveFocus(list: readonly TvHomeNavItem[], fromIndex: number, delta: num
         const element = candidate.getElement();
         if (!element) continue;
         element.focus({ preventScroll: true });
-        candidate.onFocus?.();
         return true;
     }
     return false;
@@ -276,7 +325,6 @@ function focusFirst(list: readonly TvHomeNavItem[]): boolean {
         const element = candidate.getElement();
         if (!element) continue;
         element.focus({ preventScroll: true });
-        candidate.onFocus?.();
         return true;
     }
     return false;

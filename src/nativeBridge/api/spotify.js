@@ -138,9 +138,16 @@ const sectionOf = (uri, title, cards) => ({
 // ── 共享读取 ─────────────────────────────────────────────────────────────
 
 let meCache = null;
+let accountVersion = 0;
+const invalidateAccount = () => {
+    accountVersion += 1;
+    meCache = null;
+};
 const me = async () => {
     if (meCache) return meCache;
+    const version = accountVersion;
     const answer = await web('/me');
+    if (version !== accountVersion) fail('unavailable', 'Spotify account changed');
     if (!answer) fail('auth-required', 'Spotify sign-in is required');
     meCache = answer;
     return meCache;
@@ -420,46 +427,55 @@ const catalogHandlers = {
 // ── 操作处理 ─────────────────────────────────────────────────────────────
 
 let activeLogin = null;
+let loginSequence = 0;
 
 const handlers = {
     async login_start() {
+        plugin();
+        const key = 'spotify-' + Date.now() + '-' + (++loginSequence);
+        activeLogin = { key, state: 'waiting', opened: false };
+        return { key, expiresInMs: 10 * 60 * 1000 };
+    },
+    async login_open({ key }) {
+        const session = activeLogin;
+        if (!session || session.key !== key || session.state !== 'waiting') fail('unavailable', 'browser-unfinished');
         const native = plugin();
-        const key = `spotify-${Date.now()}`;
-        activeLogin = { key, confirmed: false, failed: false };
-        native.spotifyStartLogin().then(result => {
-            if (activeLogin?.key !== key) return;
-            if (result && result.signedIn) { activeLogin.confirmed = true; return; }
-            activeLogin.failed = true;
-            const reason = typeof result?.reason === 'string' && result.reason ? result.reason : 'failed';
-            const detail = typeof result?.detail === 'string' && result.detail ? `: ${result.detail.slice(0, 180)}` : '';
-            activeLogin.message = `Spotify sign-in failed (${reason})${detail}`;
-        }).catch(error => {
-            if (activeLogin?.key !== key) return;
-            activeLogin.failed = true;
-            activeLogin.message = error instanceof Error ? error.message : String(error);
+        if (session.opened) {
+            await native.spotifyReopenLogin({ key });
+            return true;
+        }
+        session.opened = true;
+        native.spotifyStartLogin({ key }).then(result => {
+            if (session !== activeLogin) return;
+            session.state = result?.signedIn ? 'confirmed' : 'error';
+            session.message = result?.reason || 'failed';
+            if (result?.signedIn) invalidateAccount();
+        }).catch(() => {
+            session.state = 'error';
+            session.message = 'no-browser';
         });
-        return { key, expiresInMs: 3 * 60 * 1000 };
+        return true;
     },
-    async login_open() { return true; },
-    async login_check(params) {
-        if (!activeLogin || activeLogin.key !== params.key) return { state: 'expired' };
-        if (activeLogin.confirmed) return { state: 'confirmed' };
-        const status = await authStatus();
-        if (status.signedIn) { activeLogin.confirmed = true; return { state: 'confirmed' }; }
-        if (activeLogin.failed) return { state: 'error', message: activeLogin.message || 'Spotify sign-in failed' };
-        return { state: 'waiting' };
+    async login_check({ key }) {
+        if (!activeLogin || activeLogin.key !== key) return { state: 'expired' };
+        if (activeLogin.state === 'error') return { state: 'error', message: activeLogin.message };
+        return { state: activeLogin.state };
     },
-    async login_cancel(params) {
-        if (activeLogin?.key === params.key) activeLogin = null;
-        const native = nativePlugin();
-        if (native && typeof native.spotifyCancelLogin === 'function') await native.spotifyCancelLogin();
+    async login_cancel({ key }) {
+        if (!activeLogin || activeLogin.key !== key) return true;
+        const session = activeLogin;
+        activeLogin = null;
+        if (session.opened) await plugin().spotifyCancelLogin({ key });
         return true;
     },
     async login_status() {
+        const version = accountVersion;
         const status = await authStatus();
+        if (version !== accountVersion) return null;
         if (!status.signedIn) return null;
         try {
             const account = await me();
+            if (version !== accountVersion) return null;
             return {
                 id: account.id,
                 nickname: account.display_name || account.id || 'Spotify',
@@ -467,6 +483,7 @@ const handlers = {
                 vipType: account.product === 'premium' ? 1 : 0,
             };
         } catch (error) {
+            if (version !== accountVersion) return null;
             noteLibraryStep('spotify', 'profile:error', { message: error instanceof Error ? error.message : String(error) });
             const user = status.user ?? {};
             return {
@@ -479,7 +496,7 @@ const handlers = {
     },
     async logout() {
         activeLogin = null;
-        meCache = null;
+        invalidateAccount();
         await plugin().spotifyLogout();
         return true;
     },

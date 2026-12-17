@@ -1,3 +1,4 @@
+import { isAndroidTv } from '../../../../platform/runtime';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -52,6 +53,7 @@ export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, acco
     const refresh = useExploreFeedStore(state => state.refresh);
     const loadMore = useExploreFeedStore(state => state.loadMore);
     const loadMoreOf = useExploreFeedStore(state => state.loadMoreOf);
+    const tv = isAndroidTv();
     const list = useRef<HTMLDivElement>(null);
     const end = useRef<HTMLDivElement>(null);
     const pin = useRef<HTMLDivElement>(null);
@@ -61,9 +63,11 @@ export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, acco
     // the list.
     const follow = useCallback(() => {
         const top = list.current?.scrollTop ?? 0;
-        list.current?.style.setProperty('--ex-top-fade', `${Math.min(top, TOP_FADE)}px`);
+        // TV masks are disabled. Writing an inherited property here still invalidates
+        // styles for every song before the next scroll measurement.
+        if (!tv) list.current?.style.setProperty('--ex-top-fade', `${Math.min(top, TOP_FADE)}px`);
         pin.current?.toggleAttribute('data-floating', top > 0);
-    }, []);
+    }, [tv]);
     // The width of the list's scrollbar, which comes and goes with what the list holds: the
     // control keeps clear of it, in line with the heading rows.
     const [barWidth, setBarWidth] = useState(0);
@@ -153,12 +157,12 @@ export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, acco
                 </motion.div>
             )}
             {/* Before the list, which is drawn over it. */}
-            <ExploreLight list={list} />
+            {!tv && <ExploreLight list={list} />}
             <motion.div
                 ref={list}
                 data-explore-surface
                 // Entries that change places are followed from where they stood in this list.
-                layoutScroll
+                layoutScroll={!tv}
                 onScroll={event => {
                     if (hasSections) exploreScroll.top = event.currentTarget.scrollTop;
                     follow();

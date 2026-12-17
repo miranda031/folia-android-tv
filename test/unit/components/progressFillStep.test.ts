@@ -10,6 +10,13 @@ describe('progress fill step', () => {
         expect(getProgressFillStep(0.5 + 1 / (width * 4), width)).toBe(getProgressFillStep(0.5, width)! + 1);
     });
 
+    it('moves the TV edge by whole pixels without dropping a fractional track end', () => {
+        expect(getProgressFillStep(0.501, 200, true)).toBe(400);
+        expect(getProgressFillStep(0.503, 200, true)).toBe(404);
+        expect(getProgressFillStepFraction(getProgressFillStep(1, 200.25, true)!, 200.25)).toBe(1);
+        expect(getProgressFillStep(0.25, 0, true)).toBeNull();
+    });
+
     it('lands exactly on the ends', () => {
         expect(getProgressFillStepFraction(getProgressFillStep(0, 480)!, 480)).toBe(0);
         expect(getProgressFillStepFraction(getProgressFillStep(1, 480)!, 480)).toBe(1);

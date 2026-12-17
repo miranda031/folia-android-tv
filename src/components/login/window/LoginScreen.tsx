@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { isAndroidTv } from '../../../platform/runtime';
 import { useTranslation } from 'react-i18next';
 import type { LibraryLoginSessionSnapshot } from '../../../library/core/account/account.contract';
 import { resolveLoginSessionReportRoute, translateLoginSelfCheck } from '../../../library/core/account/useLibraryAccount';
@@ -87,6 +88,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const scene = loginScene({ lead: chosen?.lead ?? null, phase: login?.phase ?? null, inBrowser, failed: Boolean(failure) });
     const texts = login?.texts ?? null;
     const retry = onStart;
+    // 遥控器选中浏览器登录的平台后，下一次确认直接打开浏览器。
+    useEffect(() => {
+        if (!isOpen || !isAndroidTv() || scene !== 'browser-ready') return;
+        const list = document.activeElement;
+        if (!list?.matches('[role="listbox"]')) return;
+        const dialog = list.closest('[role="dialog"][data-ponder="sign-in"]');
+        dialog?.querySelector<HTMLButtonElement>('[data-login-body] button:not([disabled])')?.focus();
+    }, [isOpen, providerId, scene]);
+
     const retryLabel = t(inBrowser ? 'home.loginBrowserRetry' : 'home.retryQr');
     const switchAction: MessageAction[] = providerId && providerId !== activeProviderId
         ? [{ label: t('home.switchToProvider', { provider: label }), primary: true, onClick: onSwitch }]

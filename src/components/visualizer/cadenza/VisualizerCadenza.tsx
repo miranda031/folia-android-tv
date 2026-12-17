@@ -1,3 +1,5 @@
+import { mountLiteLine } from './cadenzaLite';
+import { scheduleTvLineLayout, tvWordTransform } from './cadenzaTv';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +25,8 @@ import {
     writeOverlayGlyphShadow,
     writeOverlayWord,
 } from './cadenzaOverlayNodes';
-import { shouldAllowTvCssFilters } from '../../../services/tvPerformanceProfile';
+import { isAndroidTv } from '../../../platform/runtime';
+import { useTvShaderBudget } from '../../../services/tvPerformanceProfile';
 import {
     ACTIVE_PULSE_FREQUENCY,
     buildDomTextShadow,
@@ -84,8 +87,6 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
     const overlayNodesRef = useRef<Map<string, OverlayWordNodes>>(new Map());
     const textCanvasRef = useRef<HTMLCanvasElement>(null);
     const animatedPlacementRef = useRef<Map<string, AnimatedPlacementState>>(new Map());
-    const preparedStateCacheRef = useRef<Map<string, PreparedState>>(new Map());
-    const preparedStateCacheContextKeyRef = useRef<string>('');
     const lastFrameTimeRef = useRef<number | null>(null);
 
     const {
@@ -100,6 +101,11 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
         getLineEndTime: getLineRenderEndTime,
     });
     const tuning = cadenzaTuning;
+    const isTv = isAndroidTv();
+    const budget = useTvShaderBudget();
+    const lite = isTv && budget.tier === 'lite';
+    const allowFilters = !isTv || budget.allowPerFrameCssFilter;
+    const canvasDpr = isTv ? budget.visualizerDpr : null;
     const emptyFontSize = `clamp(${(1.5 * lyricsFontScale).toFixed(3)}rem, ${(3.5 * lyricsFontScale).toFixed(3)}vw, ${(2.25 * lyricsFontScale).toFixed(3)}rem)`;
     const { translationFontSize, upcomingFontSize } = resolveSubtitleFontSizes(lyricsFontScale);
 
@@ -149,17 +155,8 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
         viewport.width,
     ]);
 
-    if (preparedStateCacheContextKeyRef.current !== preparedStateContextKey) {
-        preparedStateCacheRef.current.clear();
-        preparedStateCacheContextKeyRef.current = preparedStateContextKey;
-    }
-
-    const getPreparedStateCacheKey = (line: Line) => [
-        line.startTime,
-        line.endTime,
-        line.fullText,
-        line.words.length,
-    ].join('|');
+    // Word timings can differ even when two songs share a line's text and duration.
+    const preparedCache = useMemo(() => new WeakMap<Line, PreparedState>(), [preparedStateContextKey]);
 
     useEffect(() => {
         const element = containerRef.current;
@@ -178,36 +175,25 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
         return () => observer.disconnect();
     }, []);
 
-    const preparedState = useMemo<PreparedState | null>(() => {
-        const getOrPrepareState = (line: Line | null | undefined) => {
-            if (!line) {
-                return null;
-            }
+    const prepareLine = useMemo(() => (line: Line | null | undefined) => {
+        if (!line) return null;
+        const cached = preparedCache.get(line);
+        if (cached) return cached;
+        const next = buildPreparedState(line, preparedStateContext);
+        if (next) preparedCache.set(line, next);
+        return next;
+    }, [preparedCache, preparedStateContext]);
 
-            const cacheKey = getPreparedStateCacheKey(line);
-            const cached = preparedStateCacheRef.current.get(cacheKey);
-            if (cached) {
-                return cached;
-            }
+    const preparedState = useMemo(() => isTv
+        ? prepareLine(activeLine)
+        : prepareActiveAndUpcoming({ activeLine, upcomingLine, prepareLine }),
+    [activeLine, isTv, prepareLine, upcomingLine]);
 
-            const nextState = buildPreparedState(line, preparedStateContext);
-            if (nextState) {
-                preparedStateCacheRef.current.set(cacheKey, nextState);
-            }
-            return nextState;
-        };
-
-        if (!showText || viewport.width <= 0 || viewport.height <= 0) {
-            getOrPrepareState(upcomingLine);
-            return null;
-        }
-
-        return prepareActiveAndUpcoming({
-            activeLine,
-            upcomingLine,
-            prepareLine: getOrPrepareState,
-        });
-    }, [activeLine, preparedStateContext, upcomingLine, showText, viewport.height, viewport.width]);
+    useEffect(() => {
+        if (!isTv || !upcomingLine || !showText || !viewport.width || !viewport.height
+            || preparedCache.has(upcomingLine)) return;
+        return scheduleTvLineLayout(() => prepareLine(upcomingLine));
+    }, [isTv, prepareLine, preparedCache, showText, upcomingLine, viewport.height, viewport.width]);
 
     useEffect(() => {
         const textCanvas = textCanvasRef.current;
@@ -218,6 +204,22 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
         let frameId = 0;
         const textContext = textCanvas.getContext('2d');
         if (!textContext) return;
+
+        if (lite) {
+            // A tier change may leave a full-size chorus canvas and old animation state.
+            if (textCanvas.width !== 1 || textCanvas.height !== 1) {
+                textCanvas.width = textCanvas.height = 1;
+            }
+            animatedPlacementRef.current.clear();
+            lineLayer.style.transform = 'none';
+            lineLayer.style.filter = 'none';
+            lineLayer.style.opacity = '0';
+            if (!showText || !activeLine || !preparedState) return;
+            return mountLiteLine({
+                line: activeLine, prepared: preparedState, currentTime, lineLayer, overlay,
+                context: textContext, primary: theme.primaryColor, motion: tuning.motionAmount,
+            });
+        }
 
         // Everything below is fixed for this prepared line, so it is worked out once per effect
         // run rather than every frame: the placement ids, and per placement its graphemes and
@@ -245,39 +247,47 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
         // status gives, without the comparator re-deriving every status on every comparison.
         const byStatus: Record<'waiting' | 'passed' | 'active', WordPlacement[]> = { waiting: [], passed: [], active: [] };
         let frameNumber = 0;
+        // 文字由 DOM 绘制，只有副歌涟漪使用画布。换行时清除上一行残留。
+        const width = Math.max(Math.floor(viewport.width), 1);
+        const height = Math.max(Math.floor(viewport.height), 1);
+        const timing = activeLine ? resolveLineRenderTiming(activeLine) : null;
+        const drawRipples = Boolean(activeLine?.isChorus && showText && preparedState);
+        if (!drawRipples) {
+            textContext.setTransform(1, 0, 0, 1, 0, 0);
+            textContext.clearRect(0, 0, textCanvas.width, textCanvas.height);
+        }
 
+        const groupMotion = isTv && !allowFilters;
+        let lift = 0;
         const draw = () => {
             const now = performance.now();
             const dt = lastFrameTimeRef.current === null
                 ? 1 / 60
                 : clamp((now - lastFrameTimeRef.current) / 1000, 1 / 240, 0.05);
             lastFrameTimeRef.current = now;
-            const width = Math.max(Math.floor(viewport.width), 1);
-            const height = Math.max(Math.floor(viewport.height), 1);
-            const dpr = document.documentElement.classList.contains('folia-tv') ? 1 : (window.devicePixelRatio || 1);
-
-            if (textCanvas.width !== Math.floor(width * dpr) || textCanvas.height !== Math.floor(height * dpr)) {
-                textCanvas.width = Math.floor(width * dpr);
-                textCanvas.height = Math.floor(height * dpr);
-                textCanvas.style.width = `${width}px`;
-                textCanvas.style.height = `${height}px`;
+            if (drawRipples) {
+                const dpr = canvasDpr ?? (window.devicePixelRatio || 1);
+                const pixelWidth = Math.max(1, Math.round(width * dpr));
+                const pixelHeight = Math.max(1, Math.round(height * dpr));
+                if (textCanvas.width !== pixelWidth || textCanvas.height !== pixelHeight) {
+                    textCanvas.width = pixelWidth;
+                    textCanvas.height = pixelHeight;
+                }
+                textContext.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
+                textContext.clearRect(0, 0, width, height);
             }
 
-            textContext.setTransform(dpr, 0, 0, dpr, 0, 0);
-            textContext.clearRect(0, 0, width, height);
-
-            if (!showText || !preparedState || !activeLine) {
+            if (!showText || !preparedState || !activeLine || !timing) {
                 lineLayer.style.opacity = '0';
                 lineLayer.style.filter = 'none';
                 lineLayer.style.transform = 'scale(1)';
                 lineLayer.style.perspective = '1000px';
                 clearOverlayWordNodes(overlayNodesRef.current);
-                frameId = window.requestAnimationFrame(draw);
                 return;
             }
 
             const time = currentTime.get();
-            const lineTiming = resolveLineRenderTiming(activeLine);
+            const lineTiming = timing;
             const lineEnvelope = getClassicLineEnvelope(time, activeLine, lineTiming);
             const wordRevealMode = lineTiming.wordRevealMode;
             const isInstantWordReveal = wordRevealMode === 'instant';
@@ -286,11 +296,15 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
             const energy = clamp(audioPower.get() / 255, 0, 1);
             const motionEnergy = energy * tuning.motionAmount;
             const verticalLift = Math.sin(time * 2.3) * (3 + motionEnergy * 8);
-            const focusY = height * 0.42 + verticalLift;
+            // Move the whole line (including chorus ripples) together on lower-power TVs.
+            lift += (verticalLift - lift) * (1 - Math.exp(-11 * dt));
+            const focusY = height * 0.42 + (groupMotion ? 0 : verticalLift);
 
             lineLayer.style.opacity = lineEnvelope.opacity.toString();
-            lineLayer.style.filter = lineEnvelope.blur > 0.05 ? `blur(${lineEnvelope.blur.toFixed(2)}px)` : 'none';
-            lineLayer.style.transform = `scale(${lineEnvelope.scale})`;
+            lineLayer.style.filter = allowFilters && lineEnvelope.blur > 0.05 ? `blur(${lineEnvelope.blur.toFixed(2)}px)` : 'none';
+            lineLayer.style.transform = groupMotion
+                ? `translate3d(0, ${lift}px, 0) scale(${lineEnvelope.scale})`
+                : `scale(${lineEnvelope.scale})`;
             lineLayer.style.perspective = `${linePerspective}px`;
 
             textContext.font = preparedState.font;
@@ -340,8 +354,8 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
                                 ? placement.rotate
                                 : placement.rotate + placement.passedRotate * passedDriftProgress
                             : placement.rotate;
-                    const localFloatX = Math.sin(time * 1.2 + placementIndex * 0.6) * motionEnergy * 4;
-                    const localFloatY = Math.cos(time * 1.5 + placementIndex * 0.4) * motionEnergy * 2.5;
+                    const localFloatX = groupMotion ? 0 : Math.sin(time * 1.2 + placementIndex * 0.6) * motionEnergy * 4;
+                    const localFloatY = groupMotion ? 0 : Math.cos(time * 1.5 + placementIndex * 0.4) * motionEnergy * 2.5;
                     const passedDriftX = status === 'passed' ? placement.passedDriftX * passedDriftProgress : 0;
                     const passedDriftY = status === 'passed' ? placement.passedDriftY * passedDriftProgress : 0;
                     const targetX = width / 2 + placement.x + localFloatX + passedDriftX + (status === 'waiting' ? placement.entryOffsetX : 0);
@@ -427,7 +441,9 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
                     overlayWord.frame = frameNumber;
 
                     writeOverlayWord(overlayWord, {
-                        outerTransform: `translate3d(${overlayAnchorX}px, ${overlayAnchorY}px, 0) rotate(${animatedState.rotation}deg) scale(${animatedState.scale})`,
+                        outerTransform: groupMotion
+                            ? tvWordTransform(overlayAnchorX, overlayAnchorY, animatedState.rotation, animatedState.scale)
+                            : `translate3d(${overlayAnchorX}px, ${overlayAnchorY}px, 0) rotate(${animatedState.rotation}deg) scale(${animatedState.scale})`,
                         // Own compositing layer on every platform: otherwise every new scale re-rasterizes the word and
                         // its 40px text-shadow at a new device size. That leaks shared memory in Chromium's glyph cache
                         // (fatal on Linux, see utils/glowBlurQuantize.ts) and, on a 120 Hz Mac, kept the raster worker
@@ -437,10 +453,12 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
                         innerTransform: `translate3d(${overlayOffsetX}px, ${overlayOffsetY}px, 0)`,
                         text: placement.text,
                         color: textColor,
-                        opacity: animatedState.bodyAlpha.toString(),
-                        filter: shouldAllowTvCssFilters() && animatedState.blur > 0.05 ? `blur(${animatedState.blur.toFixed(2)}px)` : 'none',
+                        opacity: groupMotion ? animatedState.bodyAlpha.toFixed(3) : animatedState.bodyAlpha.toString(),
+                        filter: allowFilters && animatedState.blur > 0.05 ? `blur(${animatedState.blur.toFixed(2)}px)` : 'none',
                     });
 
+                    // 每个字原有三层 40px 阴影。均衡及以下档位保留文字颜色、缩放和逐词节奏。
+                    if (!allowFilters) continue;
                     const glowTexts = shouldSplitGlow ? glyphs : [placement.text];
                     syncOverlayGlyphSpans(overlayWord, glowTexts);
 
@@ -488,6 +506,10 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
         audioPower,
         currentTime,
         activeLine,
+        allowFilters,
+        canvasDpr,
+        lite,
+        isTv,
         preparedState,
         showText,
         theme,
@@ -514,6 +536,7 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
                     transform: 'scale(1)',
                     transformOrigin: '50% 42%',
                     perspective: '1000px',
+                    willChange: lite ? 'opacity' : undefined,
                 }}
             >
                 <div ref={overlayRef} className="absolute inset-0 w-full h-full pointer-events-none select-none" />

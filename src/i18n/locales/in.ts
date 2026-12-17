@@ -1,6 +1,7 @@
 
 
 export default {
+  "tvUpdateIncompatible": "Paket pembaruan, versi, atau tanda tangan tidak cocok. Pertahankan aplikasi saat ini dan periksa sumber unduhan.",
   "libraryBravais": {
     "suiteName": "Dinding Bravais",
     "homeTitle": "Pustaka",
@@ -596,6 +597,7 @@ export default {
       }
     },
     "commands": {
+      "app-exit": { "title": "Keluar dari Folia", "description": "Berhenti memutar dan keluar" },
       "settings-ponder-hints": { "title": "Petunjuk tutorial Ponder", "description": "Atur kapan petunjuk tahan G muncul" },
       "ponder-hints-always": { "title": "Petunjuk Ponder: selalu tampilkan", "description": "Tampilkan petunjuk tahan G pada setiap kontrol yang bisa dipelajari" },
       "ponder-hints-unseen": { "title": "Petunjuk Ponder: hanya yang belum dilihat", "description": "Berhenti memberi petunjuk setelah tutorialnya ditonton" },
@@ -1500,6 +1502,7 @@ export default {
     "loginCodeWaiting": "Menunggu konfirmasi di browser",
     "loginTitleSpotify": "Masuk ke Spotify",      "loginNoteYtmAndroid": "YouTube Music hanya berupa entri di Android: masuk, jelajah, dan pemutaran belum tersedia.",
 
+    "loginNoteSpotifyAndroid": "Masuk dan setujui di browser perangkat ini dalam 10 menit. Anda dapat memakai email. Periksa browser jika halaman tidak terbuka. Playlist dapat dikelola, audio Spotify belum dapat diputar.",
     "loginNoteSpotify": "Pilih Setuju di halaman Spotify yang terbuka di browser",
     "loginCaseSpotifyUnfinished": "Tidak dikonfirmasi dalam 10 menit",
     "loginCaseSpotifyDenied": "Pilih Setuju di halaman Spotify",
@@ -1891,6 +1894,9 @@ export default {
     "lyricMatchPriorityDesc": "Saat beberapa sumber lirik memiliki kecocokan berkualitas tinggi, utamakan sumber ini terlebih dahulu."
   },
   "options": {
+    "tvCompatDesc": "Gradasi statis untuk TV lama",
+    "tvLiteDesc": "Latar statis. Sorotan kata Cadenza tanpa gerakan atau riak.",
+    "tvHighDesc": "Resolusi asli, latar berdenyut",
     "aiProvider_gemini": "Google Gemini",
     "aiProvider_deepseek": "DeepSeek",
     "aiProvider_mimo": "Xiaomi MiMo",
@@ -4030,6 +4036,10 @@ export default {
     "unknownAlbum": "Album Tidak Dikenal"
   },
   "localMusic": {
+    "scanDeviceMusic": "Pindai musik di perangkat",
+    "scanDeviceMusicDone": "Berhasil memindai dan mengimpor {{count}} lagu",
+    "scanDeviceMusicEmpty": "Tidak ada file musik baru di perangkat",
+    "scanDeviceMusicFailed": "Gagal memindai musik di perangkat",
     "foldersAndPlaylists": "Folder",
     "albums": "Album",
     "artists": "Artis",

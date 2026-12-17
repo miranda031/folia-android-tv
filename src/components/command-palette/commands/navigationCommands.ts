@@ -76,7 +76,7 @@ export const navigationCommands: CommandPaletteCommand[] = [
         group: 'navigation',
         title: 'Exit Folia',
         description: 'Quit application and stop background playback',
-        keywords: ['exit', 'quit', 'close', 'tuichu', '退出', '退出应用', '关闭', '关机'],
+        keywords: ['exit', 'quit', 'close', '退出', '退出应用', '关闭', '关机'],
         execute: () => {
             useExitModalStore.getState().openExitModal();
             return true;

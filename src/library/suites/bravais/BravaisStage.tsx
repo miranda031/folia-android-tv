@@ -1,3 +1,4 @@
+import { bindTvWallControls } from '../../../utils/tvWallControls';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WallSlot } from '../../../components/wall/wallSlots';
@@ -127,6 +128,19 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     if (handoff.role !== 'out') frozenNavigationRef.current = hostNavigation;
     const navigation = handoff.role === 'out' ? frozenNavigationRef.current : hostNavigation;
     const rootRef = useRef<HTMLElement>(null);
+    useLayoutEffect(() => {
+        const root = rootRef.current;
+        if (!root) return;
+        return bindTvWallControls(root, {
+            level: () => useBravaisSeamStore.getState().level,
+            hasPanel: () => useBravaisUiStore.getState().panelFor !== null,
+            open: () => {
+                const seam = useBravaisSeamStore.getState();
+                if (seam.level === 'hidden') seam.restore();
+                else seam.setLevel('full');
+            },
+        });
+    }, []);
     const fieldRef = useRef<HTMLDivElement>(null);
     const leftRef = useRef<HTMLDivElement>(null);
     const rightRef = useRef<HTMLDivElement>(null);

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import type { MotionValue } from 'framer-motion';
 import type { AudioBands, Theme } from '../../../types';
+import { useTvPerformanceStore } from '../../../services/tvPerformanceProfile';
 import { useFirstFrameDrawn } from '../styleTransition/firstFrame';
 
 // src/components/visualizer/backgrounds/TvCompatAuroraBackground.tsx
@@ -27,7 +28,8 @@ export const TvCompatAuroraBackground: React.FC<TvCompatAuroraBackgroundProps> =
     const firstFrame = useFirstFrameDrawn();
     const orb1Ref = useRef<HTMLDivElement | null>(null);
     const orb2Ref = useRef<HTMLDivElement | null>(null);
-    const orb3Ref = useRef<HTMLDivElement | null>(null);
+    const tier = useTvPerformanceStore(state => state.effectiveTier);
+    const animate = !paused && !!audioBands && tier !== 'compat' && tier !== 'lite';
 
     useEffect(() => {
         firstFrame();
@@ -35,13 +37,19 @@ export const TvCompatAuroraBackground: React.FC<TvCompatAuroraBackgroundProps> =
 
     // 监听音乐能量，在 GPU 硬件加速层上驱动平滑形变
     useEffect(() => {
-        if (paused || !audioBands) return;
-        let rafId = 0;
+        if (!animate || !audioBands) return;
+        let last = -Infinity;
         let smoothedBass = 0;
+        let written = 0;
 
-        const update = () => {
-            const rawBass = (audioBands.bass.get() || 0) / 255;
-            smoothedBass += (rawBass - smoothedBass) * 0.15;
+        // 跟随已有频谱更新，静音和后台不另跑帧循环。
+        const update = (bass: number) => {
+            const now = performance.now();
+            if (now - last < 1000 / 30 - 1 || document.hidden) return;
+            last = now;
+            smoothedBass += ((bass || 0) / 255 - smoothedBass) * 0.28;
+            if (Math.abs(smoothedBass - written) < 0.004) return;
+            written = smoothedBass;
             const scale1 = 1 + smoothedBass * 0.22;
             const scale2 = 1 + smoothedBass * 0.16;
 
@@ -51,15 +59,11 @@ export const TvCompatAuroraBackground: React.FC<TvCompatAuroraBackgroundProps> =
             if (orb2Ref.current) {
                 orb2Ref.current.style.transform = `scale3d(${scale2}, ${scale2}, 1)`;
             }
-
-            rafId = requestAnimationFrame(update);
         };
 
-        rafId = requestAnimationFrame(update);
-        return () => {
-            cancelAnimationFrame(rafId);
-        };
-    }, [audioBands, paused]);
+        update(audioBands.bass.get());
+        return audioBands.bass.on('change', update);
+    }, [audioBands, animate]);
 
     const c1 = colors[0] || theme.primaryColor || '#38bdf8';
     const c2 = colors[1] || theme.secondaryColor || '#818cf8';
@@ -72,6 +76,8 @@ export const TvCompatAuroraBackground: React.FC<TvCompatAuroraBackgroundProps> =
             style={{
                 backgroundColor: bg,
                 contain: 'strict',
+                // Cache the static gradients separately from the changing TV lyric layer.
+                transform: tier === 'lite' ? 'translateZ(0)' : undefined,
             }}
         >
             {/* 顶层柔和渐变底板 */}
@@ -94,8 +100,8 @@ export const TvCompatAuroraBackground: React.FC<TvCompatAuroraBackgroundProps> =
                     maxWidth: '850px',
                     maxHeight: '850px',
                     background: `radial-gradient(circle, ${c1} 0%, transparent 68%)`,
-                    transform: 'translate3d(0, 0, 0)',
-                    willChange: 'transform',
+                    transform: animate ? 'translateZ(0)' : 'none',
+                    willChange: animate ? 'transform' : 'auto',
                 }}
             />
 
@@ -111,14 +117,13 @@ export const TvCompatAuroraBackground: React.FC<TvCompatAuroraBackgroundProps> =
                     maxWidth: '900px',
                     maxHeight: '900px',
                     background: `radial-gradient(circle, ${c2} 0%, transparent 70%)`,
-                    transform: 'translate3d(0, 0, 0)',
-                    willChange: 'transform',
+                    transform: animate ? 'translateZ(0)' : 'none',
+                    willChange: animate ? 'transform' : 'auto',
                 }}
             />
 
             {/* 光斑 3：强调色侧峰 */}
             <div
-                ref={orb3Ref}
                 className="absolute rounded-full opacity-45"
                 style={{
                     top: '25%',
@@ -128,7 +133,6 @@ export const TvCompatAuroraBackground: React.FC<TvCompatAuroraBackgroundProps> =
                     maxWidth: '600px',
                     maxHeight: '600px',
                     background: `radial-gradient(circle, ${c3} 0%, transparent 65%)`,
-                    transform: 'translate3d(0, 0, 0)',
                 }}
             />
 

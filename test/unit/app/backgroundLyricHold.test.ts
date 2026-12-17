@@ -59,6 +59,24 @@ afterEach(() => {
 });
 
 describe('useBackgroundLyricHold', () => {
+    it('suspends TV visuals without Electron and catches up on return', async () => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android FoliaTV');
+        delete (window as { electron?: unknown }).electron;
+        visibility = 'hidden';
+        await mount();
+        expect(isBackgroundLyricHeld()).toBe(true);
+        visibility = 'visible';
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(isBackgroundLyricHeld()).toBe(false);
+        visibility = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(isBackgroundLyricHeld()).toBe(true);
+        act(() => root.render(null));
+        expect(isBackgroundLyricHeld()).toBe(false);
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(isBackgroundLyricHeld()).toBe(false);
+    });
+
     it('holds while the switch is in force and the window is out of sight, and lets go when it is back', async () => {
         initial = { active: true, hidden: false };
         await mount();

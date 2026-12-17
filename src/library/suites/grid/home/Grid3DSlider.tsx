@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Disc } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatGridMapFolderTitle } from '../../../../utils/gridMapFolderPath';
@@ -337,6 +337,26 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         ? remainingItemCount * coverSize + Math.max(0, remainingItemCount - 1) * GRID3D_CARD_GAP
         : 0;
 
+    // 电视上只在轨道或卡片高度变化时测量。为焦点圈预留上下边距，避免封面和标题被裁掉。
+    useLayoutEffect(() => {
+        const rail = scrollContainerRef.current;
+        const track = rail?.firstElementChild;
+        if (!isTv || !rail || !(track instanceof HTMLElement)) return;
+        const fit = () => {
+            const height = track.offsetHeight;
+            if (!height || rail.clientHeight <= 20) return;
+            const scale = Math.min(1.08, (rail.clientHeight - 20) / height);
+            rail.style.setProperty('--tv-card-scale', String(scale));
+            rail.style.setProperty('--tv-neighbor-scale', String(scale * 0.82));
+        };
+        fit();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(fit);
+        observer.observe(rail);
+        observer.observe(track);
+        return () => observer.disconnect();
+    }, [isTv, containerSize, isLoading, itemsSignature]);
+
     const updateCardTransforms = useCallback(() => {
         const container = scrollContainerRef.current;
         if (!container) return undefined;
@@ -344,13 +364,15 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         const isImage = grid3dCardStyle === 'image';
         const peakScale = isImage ? 1.25 : 1.2;
         const minScale = 0.5;
-        const cards = container.querySelectorAll<HTMLElement>('[data-grid3d-index]');
         const viewportWidth = container.clientWidth;
         const containerCenter = container.scrollLeft + viewportWidth / 2;
         const closestIndex = clampFocusedIndex(
             Math.round((containerCenter - edgePadding - coverSize / 2) / cardPitch),
             items.length,
         );
+        // TV 由选中态驱动 CSS，只切换前后两张卡，不逐帧改写整条轨道。
+        if (isTv) return closestIndex;
+        const cards = container.querySelectorAll<HTMLElement>('[data-grid3d-index]');
         for (let i = 0; i < cards.length; i++) {
             const el = cards[i];
             const itemIndex = Number(el.dataset.grid3dIndex);
@@ -369,7 +391,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         }
 
         return closestIndex;
-    }, [cardPitch, coverSize, edgePadding, grid3dCardStyle, items.length]);
+    }, [cardPitch, coverSize, edgePadding, grid3dCardStyle, isTv, items.length]);
 
     const reportFocusedIndex = useCallback((index: number) => {
         const nextIndex = clampFocusedIndex(index, items.length);
@@ -539,12 +561,19 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         });
     }, [armProgrammaticScrollTimeout, cardPitch, coverSize, edgePadding, items.length]);
 
+    const lastTvMove = useRef(-Infinity);
     const scrollToIndex = useCallback((index: number) => {
         if (!isInteractive) return;
         stopKineticScroll();
         reportFocusedIndex(index);
-        centerIndex(index, 'smooth');
-    }, [centerIndex, isInteractive, reportFocusedIndex, stopKineticScroll]);
+        const now = performance.now();
+        const rapid = isTv && now - lastTvMove.current < 240;
+        if (isTv) lastTvMove.current = now;
+        // Match TV tiers whose focus ring already moves without a CSS transition.
+        const tier = isTv ? document.documentElement.dataset.tvPerfTier : undefined;
+        const instant = rapid || (isTv && reduceMicroMotion) || tier === 'lite' || tier === 'compat';
+        centerIndex(index, instant ? 'instant' : 'smooth');
+    }, [centerIndex, isInteractive, isTv, reduceMicroMotion, reportFocusedIndex, stopKineticScroll]);
 
     useEffect(() => {
         if (isLoading || items.length === 0) return;
@@ -563,6 +592,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
 
         if (lastInternalFocusRef.current === nextIndex) {
             lastInternalFocusRef.current = null;
+            if (isTv) return;
             const frameId = requestAnimationFrame(() => updateCardTransforms());
             return () => cancelAnimationFrame(frameId);
         }
@@ -590,7 +620,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
             }
         });
         return () => cancelAnimationFrame(frameId);
-    }, [centerIndex, focusedIndex, isLoading, items.length, itemsSignature, reduceMicroMotion, updateCardTransforms]);
+    }, [centerIndex, focusedIndex, isLoading, isTv, items.length, itemsSignature, reduceMicroMotion, updateCardTransforms]);
 
     const handleScroll = useCallback(() => {
         if (!isInteractive) {
@@ -601,7 +631,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         const container = scrollContainerRef.current;
         if (!container) return;
 
-        const closestIndex = updateCardTransforms();
+        const closestIndex = isTv && isProgrammaticScrollRef.current ? undefined : updateCardTransforms();
 
         if (isProgrammaticScrollRef.current) {
             if (programmaticTargetLeftRef.current !== null) {
@@ -623,7 +653,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
             reportFocusedIndex(closestIndex);
         }
 
-    }, [armProgrammaticScrollTimeout, clearProgrammaticScrollState, isInteractive, reportFocusedIndex, updateCardTransforms]);
+    }, [armProgrammaticScrollTimeout, clearProgrammaticScrollState, isInteractive, isTv, reportFocusedIndex, updateCardTransforms]);
 
     const handleMouseDown = (event: React.MouseEvent) => {
         if (!isInteractive || !scrollContainerRef.current || event.button !== 0) return;
@@ -670,7 +700,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
 
         const handleKeyDown = (event: KeyboardEvent) => {
             // A window or a dialog over the page has the keyboard.
-            if (hasBlockingWindow()) return;
+            if (event.defaultPrevented || hasBlockingWindow()) return;
             const target = event.target;
             if (
                 target instanceof HTMLElement
@@ -748,9 +778,10 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
 
     // Repaints the fixed card window after layout or focus changes.
     useEffect(() => {
+        if (isTv) return;
         const frameId = requestAnimationFrame(() => updateCardTransforms());
         return () => cancelAnimationFrame(frameId);
-    }, [containerSize, coverSize, edgePadding, isLoading, itemsSignature, windowStart, windowedItems.length, updateCardTransforms]);
+    }, [containerSize, coverSize, edgePadding, isLoading, isTv, itemsSignature, windowStart, windowedItems.length, updateCardTransforms]);
 
     useEffect(() => {
         return () => {
@@ -768,6 +799,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
             <div
                 ref={scrollContainerRef}
                 data-grid3d-slider
+                aria-busy={isLoading}
                 tabIndex={-1}
                 onScroll={handleScroll}
                 onMouseDown={handleMouseDown}
@@ -824,21 +856,21 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
                                     key={item.id}
                                     data-grid3d-index={index}
                                     data-grid3d-focused={isFocused ? "true" : undefined}
-                                    data-tv-nav={isAndroidTv() ? "card" : undefined}
-                                    tabIndex={isAndroidTv() ? 0 : -1}
-                                    role={isAndroidTv() ? "button" : undefined}
+                                    data-tv-nav={isTv ? 'card' : undefined}
+                                    tabIndex={isTv ? 0 : -1}
+                                    role={isTv ? 'button' : undefined}
                                     aria-label={typeof displayName === 'string' ? displayName : undefined}
                                     className="shrink-0 cursor-pointer pointer-events-auto select-none"
                                     style={{ marginRight: index < items.length - 1 ? GRID3D_CARD_GAP : 0 }}
                                     onFocus={() => {
-                                        if (isAndroidTv()) {
+                                        if (isTv) {
                                             scrollToIndex(index);
                                         }
                                     }}
                                     onKeyDown={(e) => {
-                                        if (isAndroidTv() && (e.key === 'Enter' || e.key === ' ')) {
+                                        if (isTv && (e.key === 'Enter' || e.key === ' ')) {
                                             e.preventDefault();
-                                            onSelect(item, index);
+                                            if (!e.repeat) onSelect(item, index);
                                         }
                                     }}
                                     onClick={() => {

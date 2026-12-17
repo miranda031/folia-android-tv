@@ -35,7 +35,7 @@ vi.mock('react', () => ({
 
 const playbackState = vi.hoisted(() => ({
     audioSrc: null as string | null,
-    currentSong: null,
+    currentSong: null as null | { sourceRef: { kind: string } },
     replayGainMode: 'off',
 }));
 const setPlayerStateMock = vi.hoisted(() => vi.fn());
@@ -86,13 +86,13 @@ const createDeck = (error: { code: number } | null) => ({
     load: vi.fn(),
 });
 
-const renderBridge = (deck: ReturnType<typeof createDeck>, shouldAutoPlayRef: { current: boolean }) => {
+const renderBridge = (deck: ReturnType<typeof createDeck>, shouldAutoPlayRef: { current: boolean }, loading = false, held = false) => {
     playbackState.audioSrc = FAILED_SRC;
     reactHooks.startRender();
     usePlaybackAudioBridge({
         audioRef: { current: deck as unknown as HTMLAudioElement },
         localSongs: [],
-        isLyricsLoading: false,
+        isLyricsLoading: loading,
         shouldAutoPlayRef,
         audioContextRef: { current: null },
         analyserRef: { current: null },
@@ -100,7 +100,7 @@ const renderBridge = (deck: ReturnType<typeof createDeck>, shouldAutoPlayRef: { 
         connectDecks: () => true,
         getActiveChain: () => null,
         suppressAutoplayRef: { current: false },
-        isAutoplayHeld: false,
+        isAutoplayHeld: held,
         syncOutputGain: vi.fn(),
         getTargetPlaybackVolume: () => 1,
         getCoverUrl: () => null,
@@ -114,6 +114,26 @@ describe('autoplay intent while a failed source is being transcoded', () => {
         setPlayerStateMock.mockClear();
         // node 环境下没有可写的 localStorage，被测 hook 会往里写 replaygain 模式。
         globalThis.localStorage = { setItem: () => {}, getItem: () => null } as never;
+    });
+
+    it('allows online TV playback during lyric loading while respecting a held deck', () => {
+        vi.stubGlobal('navigator', { userAgent: 'Android FoliaTV' });
+        const deck = createDeck(null);
+        const intent = { current: true };
+        try {
+            playbackState.currentSong = { sourceRef: { kind: 'local' } };
+            renderBridge(deck, intent, true);
+            playbackState.currentSong = { sourceRef: { kind: 'online' } };
+            renderBridge(deck, intent, true, true);
+            expect(deck.play).not.toHaveBeenCalled();
+            expect(intent.current).toBe(true);
+            renderBridge(deck, intent, true);
+            expect(deck.play).toHaveBeenCalledOnce();
+            expect(intent.current).toBe(false);
+        } finally {
+            playbackState.currentSong = null;
+            vi.unstubAllGlobals();
+        }
     });
 
     it('keeps the intent instead of spending it on a deck that already errored', () => {

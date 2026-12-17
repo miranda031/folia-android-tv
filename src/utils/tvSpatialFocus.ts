@@ -16,14 +16,14 @@ const FOCUSABLE_SELECTOR = [
 ].join(',');
 
 /** 元素在屏幕上是不是真的占着地方且可交互（未被隐藏、未处于 inert 层、也不是自管理焦点的 listbox 子项）。 */
-export const isTvFocusableVisible = (element: HTMLElement): boolean => {
-    if (element.closest('[aria-hidden="true"], [inert]')) return false;
-    if (element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true') return false;
+const focusRect = (element: HTMLElement): DOMRect | null => {
+    if (element.closest('[aria-hidden="true"], [inert]')) return null;
+    if (element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true') return null;
     // 若 role="option" 位于自身接管方向键的 role="listbox"[tabindex="0"] 内（如登录平台列、CustomSelect），
     // 焦点应停在 listbox 本体，避免抢走上下方向键。
     if (element.getAttribute('role') === 'option') {
         const ownerListbox = element.closest<HTMLElement>('[role="listbox"][tabindex="0"]');
-        if (ownerListbox && ownerListbox !== element) return false;
+        if (ownerListbox && ownerListbox !== element) return null;
     }
     // 排除作为滚动承载区的大容器（如设置右侧面板本体）
     if (
@@ -33,14 +33,16 @@ export const isTvFocusableVisible = (element: HTMLElement): boolean => {
         || element.hasAttribute('data-folia-studio-window')
         || element.hasAttribute('data-folia-keyboard-window')
     ) {
-        return false;
+        return null;
     }
     const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return false;
+    if (rect.width <= 0 || rect.height <= 0) return null;
     const style = window.getComputedStyle(element);
-    if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') return false;
-    return true;
+    if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') return null;
+    return rect;
 };
+
+export const isTvFocusableVisible = (element: HTMLElement): boolean => focusRect(element) !== null;
 
 /** 根节点里所有看得见的可聚焦元素，按文档顺序。 */
 export const collectTvFocusables = (root: HTMLElement): HTMLElement[] =>
@@ -65,25 +67,67 @@ export const findTvFocusTarget = (
     from: HTMLElement | null,
     direction: TvDirection,
 ): HTMLElement | null => {
-    const candidates = collectTvFocusables(root);
-    if (!candidates.length) return null;
-
-    if (!from || !root.contains(from)) {
-        return candidates[0] ?? null;
+    const originRect = from && root.contains(from) ? from.getBoundingClientRect() : null;
+    if (!from || !originRect || originRect.width <= 0 || originRect.height <= 0) {
+        return collectTvFocusables(root)[0] ?? null;
     }
 
-    const originRect = from.getBoundingClientRect();
-    if (originRect.width <= 0 || originRect.height <= 0) {
-        return candidates[0] ?? null;
+    // In a TV shelf the adjacent button already has its final geometry, even before
+    // its artwork is mounted. Use spatial scoring for boundaries and RTL layouts.
+    if ((direction === 'left' || direction === 'right') && from.matches('button[data-tv-place]')) {
+        const neighbor = direction === 'left' ? from.previousElementSibling : from.nextElementSibling;
+        if (neighbor instanceof HTMLElement && neighbor.matches('button[data-tv-place]') && root.contains(neighbor)) {
+            const bounds = focusRect(neighbor);
+            if (bounds && (direction === 'left' ? bounds.right <= originRect.left : bounds.left >= originRect.right)) {
+                return neighbor;
+            }
+        }
     }
 
+    // Lead entries have explicit grid coordinates. A neighbouring cell needs one
+    // visibility check, even when the feed contains hundreds of other songs.
+    const leadRow = from.closest<HTMLElement>('[data-explore-lead] [data-explore-row]');
+    if (leadRow && root.contains(leadRow) && from.matches('button[data-explore-card]')) {
+        const row = Number(from.style.gridRowStart);
+        const column = Number(from.style.gridColumnStart);
+        if (column === 1 && direction === 'left') {
+            const feature = leadRow.closest('[data-explore-lead]')?.querySelector<HTMLElement>('[data-explore-feature]');
+            const bounds = feature && root.contains(feature) ? focusRect(feature) : null;
+            if (feature && bounds && bounds.right <= originRect.left + 2) return feature;
+        }
+        const targetRow = row + (direction === 'up' ? -1 : direction === 'down' ? 1 : 0);
+        const targetColumn = column + (direction === 'left' ? -1 : direction === 'right' ? 1 : 0);
+        if (row > 0 && column > 0 && targetRow > 0 && targetColumn > 0) {
+            for (const item of leadRow.querySelectorAll<HTMLElement>('button[data-explore-card]')) {
+                if (Number(item.style.gridRowStart) === targetRow
+                    && Number(item.style.gridColumnStart) === targetColumn && focusRect(item)) return item;
+            }
+        }
+    }
+
+    // Enter the first song in the visible column instead of jumping to the middle row.
+    if (direction === 'right' && from.hasAttribute('data-explore-feature')) {
+        const row = from.closest('[data-explore-lead]')?.querySelector<HTMLElement>('[data-explore-row]');
+        if (row && root.contains(row)) {
+            const bounds = row.getBoundingClientRect();
+            if (bounds.left >= originRect.right - 2) {
+                for (const item of row.querySelectorAll<HTMLElement>('button[data-explore-card]')) {
+                    const rect = focusRect(item);
+                    if (rect && rect.left >= bounds.left - 2 && rect.right <= bounds.right + 2) return item;
+                }
+            }
+        }
+    }
+
+    const candidates = root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
     const origin = centreOf(originRect);
     let best: HTMLElement | null = null;
     let bestScore = Number.POSITIVE_INFINITY;
 
     for (const element of candidates) {
         if (element === from || element.contains(from) || from.contains(element)) continue;
-        const rect = element.getBoundingClientRect();
+        const rect = focusRect(element);
+        if (!rect) continue;
         const centre = centreOf(rect);
         const dx = centre.x - origin.x;
         const dy = centre.y - origin.y;
@@ -137,6 +181,8 @@ export const focusTvElement = (element: HTMLElement): void => {
         element.setAttribute('tabindex', '-1');
     }
     element.focus({ preventScroll: true });
+    // 3D 轨道的 onFocus 自己居中，第二次 scrollIntoView 会中断它的平滑滚动。
+    if (element.hasAttribute('data-grid3d-index') && element.closest('[data-grid3d-slider]')) return;
     if (typeof element.scrollIntoView === 'function') {
         element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }

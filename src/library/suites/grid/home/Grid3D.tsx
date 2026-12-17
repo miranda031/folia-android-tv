@@ -124,7 +124,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
         onOpenLattice,
         navidromeEnabled = false,
         onOpenGridView,
-        stageEnabled = false,
+        stageEnabled: stageRequested = false,
         stageIsActive = false,
         onOpenStagePlayer,
         account,
@@ -268,6 +268,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
 
     // Background style mappings: 电视端首页使用纯色高对比背景并去掉全屏 backdrop-blur-sm，彻底消除全屏高斯模糊造成的 GPU 掉帧
     const isTv = isAndroidTv();
+    const stageEnabled = stageRequested && !isTv;
     const mainBg = isTv
         ? (isDaylight ? 'bg-[#f4f4f5]' : 'bg-[#09090b]')
         : (isDaylight ? 'bg-white/40' : 'bg-black/20');
@@ -360,8 +361,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
     const resolveTvSpatialRoot = (): HTMLElement | null => {
         if (homeViewTab === 'explore') {
             const explore = tvExploreRoot();
-            if (!explore) return null;
-            return collectTvFocusables(explore).length ? explore : null;
+            return explore;
         }
         const contentRoot = contentRootRef.current;
         if (contentRoot && collectTvFocusables(contentRoot).length > 0) {
@@ -390,7 +390,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
     });
 
     // 电视：遥控器在「顶部那一行」（设置、页签、搜索）与「内容区」之间来回。
-    // 顶部那一行是可聚焦的真控件，焦点移上去就跟着换页签（和胶囊里 Tab 循环一个手感）。
+    // 顶部那一行是可聚焦的真控件，左右移动只挪焦点，确认或向下才挂载目标页。
     const tvNavItems = useMemo<TvHomeNavItem[]>(() => {
         if (!isAndroidTv()) return [];
         const items: TvHomeNavItem[] = [
@@ -402,7 +402,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
             items.push({
                 id: tab.key,
                 getElement: () => tabButtonRefs.current.get(tab.key) ?? null,
-                onFocus: () => setHomeViewTab(tab.key),
+                selectTab: () => setHomeViewTab(tab.key),
             });
         }
         items.push({ id: 'search', getElement: () => searchButtonRef.current });
@@ -572,6 +572,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                                     tabButtonRefs.current.set(tab.key, element);
                                                 }}
                                                 data-tv-nav="tab"
+                                                aria-pressed={isTv ? isActive : undefined}
                                                 disabled={Boolean(tab.disabledReason)}
                                                 aria-label={tab.disabledReason || tab.label}
                                                 onClick={() => {
@@ -582,7 +583,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                             >
                                                 {isActive && (
                                                     <motion.span
-                                                        layoutId="home-active-tab-pill-desktop"
+                                                        layoutId={isTv ? undefined : "home-active-tab-pill-desktop"}
                                                         className="absolute inset-0 rounded-full bg-white shadow-sm"
                                                         transition={{ type: 'spring', stiffness: 460, damping: 36, mass: 0.9 }}
                                                     />
@@ -598,7 +599,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                         {tab.label}
                                     </button>
                                 ))}
-                                {!isTv && stageEnabled && (
+                                {stageEnabled && (
                                     <button
                                         onClick={() => onOpenStagePlayer?.()}
                                         data-stage-active={stageIsActive ? 'true' : 'false'}

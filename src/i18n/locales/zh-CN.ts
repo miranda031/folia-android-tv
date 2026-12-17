@@ -1,6 +1,7 @@
 
 
 export default {
+  "tvUpdateIncompatible": "更新包、版本或签名不匹配。请保留当前应用，核对下载来源。",
   "libraryBravais": {
     "suiteName": "Bravais 墙面",
     "homeTitle": "书库",
@@ -1501,6 +1502,7 @@ export default {
     "loginCodeWaiting": "等待在浏览器中确认",
     "loginTitleSpotify": "登录 Spotify",      "loginNoteYtmAndroid": "YouTube Music 在 Android 版目前只提供入口，登录、浏览与播放功能尚未实现。",
 
+    "loginNoteSpotifyAndroid": "请在本机浏览器中登录 Spotify 并授权，10 分钟内完成。可用邮箱继续。未打开网页时请检查浏览器。本版支持管理歌单，暂不支持直接播放 Spotify。",
     "loginNoteSpotify": "在浏览器打开的 Spotify 页面上点“同意”",
     "loginCaseSpotifyUnfinished": "10 分钟内未确认",
     "loginCaseSpotifyDenied": "请在 Spotify 页面点“同意”",
@@ -1892,6 +1894,9 @@ export default {
     "lyricMatchPriorityDesc": "在多个歌词源都存在高置信度匹配时，优先选择该歌词源的结果。"
   },
   "options": {
+    "tvCompatDesc": "静态渐变背景，适合老电视和盒子",
+    "tvLiteDesc": "静态背景，Cadenza 保留逐词高亮，关闭漂移和涟漪",
+    "tvHighDesc": "原生分辨率，保留背景律动",
     "aiProvider_gemini": "Google Gemini",
     "aiProvider_deepseek": "DeepSeek",
     "aiProvider_mimo": "小米 MiMo",

@@ -241,7 +241,8 @@ describe('loader integration', () => {
 
     const writeMod = (source: string) => {
         const target = path.join(root, 'app', 'mods', path.basename(source));
-        fs.cpSync(source, target, { recursive: true });
+        // Keep the JS copy path. Native cpSync aborts on some Windows Unicode paths.
+        fs.cpSync(source, target, { recursive: true, filter: () => true });
         return target;
     };
 

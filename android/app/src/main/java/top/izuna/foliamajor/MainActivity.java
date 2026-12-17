@@ -53,7 +53,9 @@ public class MainActivity extends BridgeActivity {
 
     private void configureWebViewPreLoad(WebView webView) {
         if (webView == null) return;
-        WebView.setWebContentsDebuggingEnabled(true);
+        WebView.setWebContentsDebuggingEnabled(
+            (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        );
         WebSettings settings = webView.getSettings();
         try {
             settings.setDomStorageEnabled(true);

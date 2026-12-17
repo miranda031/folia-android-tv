@@ -1,6 +1,7 @@
 
 
 export default {
+  "tvUpdateIncompatible": "The update package, version or signature does not match. Keep the installed app and verify the download source.",
   "libraryBravais": {
     "suiteName": "Bravais wall",
     "homeTitle": "Library",
@@ -1501,6 +1502,7 @@ export default {
     "loginCodeWaiting": "Waiting for confirmation in your browser",
     "loginTitleSpotify": "Sign in to Spotify",      "loginNoteYtmAndroid": "YouTube Music is an entry point only on Android: sign-in, browsing and playback are not implemented yet.",
 
+    "loginNoteSpotifyAndroid": "Sign in and approve on this device within 10 minutes. You can use email. Check for a browser if nothing opens. Playlist management is available. Spotify playback is unavailable.",
     "loginNoteSpotify": "Choose Agree on the Spotify page that opens in your browser",
     "loginCaseSpotifyUnfinished": "Not confirmed within 10 minutes",
     "loginCaseSpotifyDenied": "Choose Agree on the Spotify page",
@@ -1892,6 +1894,9 @@ export default {
     "lyricMatchPriorityDesc": "When multiple lyric sources have high-confidence matches, prefer this source first."
   },
   "options": {
+    "tvCompatDesc": "Static gradients for older TVs",
+    "tvLiteDesc": "Static background. Cadenza highlights words without drift or ripples.",
+    "tvHighDesc": "Native resolution, pulsing background",
     "aiProvider_gemini": "Google Gemini",
     "aiProvider_deepseek": "DeepSeek",
     "aiProvider_mimo": "Xiaomi MiMo",

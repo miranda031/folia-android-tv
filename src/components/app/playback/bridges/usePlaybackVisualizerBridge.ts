@@ -1,3 +1,4 @@
+import { isAndroidTv } from '../../../../platform/runtime';
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import type { MotionValue } from 'framer-motion';
@@ -226,7 +227,7 @@ export function usePlaybackVisualizerBridge({
         };
     }, [audioRef, getDisplayElement, lyricClipStartSec]);
 
-    const updateLoop = useCallback(() => {
+    const updateLoop = useCallback((sampleBands: boolean, resumingTv: boolean) => {
         // 后台节流 holds the lyric animation while the window is minimised or hidden: the clocks below
         // keep running, while the lyric read-head, the line and the audio bands stay where they are
         // until the window is back on screen (the pass that lets go catches them up).
@@ -252,8 +253,8 @@ export function usePlaybackVisualizerBridge({
         // a visible stutter at exactly the moment meant to be seamless.
         const hasAudibleSignal = isActuallyPlaying || isTransitionAudible();
 
-        if (backgroundHold) {
-            // The bands keep their last values: nothing draws from them while held.
+        if (backgroundHold || !sampleBands) {
+            // Keep the previous spectrum while held and between TV samples.
         } else if (hasAudibleSignal && analyserRef.current) {
             const bufferLength = analyserRef.current.frequencyBinCount;
             let dataArray: Uint8Array<ArrayBuffer> | null = frequencyDataRef.current;
@@ -304,6 +305,9 @@ export function usePlaybackVisualizerBridge({
             audioBands.spectrum?.set(EMPTY_FREQUENCY_DATA);
         }
 
+        // A media key may have paused playback while the lyric clock was held.
+        const syncPausedTv = resumingTv && pausedDeckSyncRef.current.ownsClock
+            && audioElement?.paused && audioElement.readyState >= 1 && !audioElement.ended;
         if (isHifiActive) {
             // Every frame, paused or not: the clock stands still while mpv is paused, and a seek while
             // paused moves it. No end handling here - mpv reports the end itself.
@@ -316,7 +320,7 @@ export function usePlaybackVisualizerBridge({
             if (lyrics) {
                 showLine(findLatestActiveLineIndex(lyrics.lines, effectiveLyricTime));
             }
-        } else if (isActuallyPlaying && audioElement) {
+        } else if ((isActuallyPlaying || syncPausedTv) && audioElement) {
             const time = audioElement.currentTime;
             currentTime.set(time);
 
@@ -433,8 +437,13 @@ export function usePlaybackVisualizerBridge({
     // moment the hold lets go, one pass runs at once, so the lyrics have caught up before anything reads them.
     useEffect(() => {
         let heldTimer: number | undefined;
-        const tick = () => {
-            updateLoop();
+        // The TV background consumes bass at 30 Hz. Keep lyric, beat and handoff clocks at frame rate.
+        const tv = isAndroidTv();
+        let lastSample = -Infinity;
+        const tick = (now?: number) => {
+            const sampleBands = !tv || now === undefined || now - lastSample >= 1000 / 30 - 1;
+            if (sampleBands) lastSample = now ?? -Infinity;
+            updateLoop(sampleBands, tv && now === undefined && !isBackgroundLyricHeld());
             schedule();
         };
         const schedule = () => {

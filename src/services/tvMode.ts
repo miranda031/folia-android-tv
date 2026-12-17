@@ -209,23 +209,121 @@ html.folia-tv body:has([data-library-stage="bravais"][data-bravais-active]) [dat
     left: 20px !important;
 }
 
-/* 探索页卡片 */
-html.folia-tv [data-explore-card]:focus {
+/* Moving focus should paint the new target immediately, including on key repeat. */
+html.folia-tv[data-tv-perf-tier="lite"] :is(button, [role="button"], [data-tv-nav], [tabindex="0"]):is(:focus, :focus-within),
+html.folia-tv[data-tv-perf-tier="compat"] :is(button, [role="button"], [data-tv-nav], [tabindex="0"]):is(:focus, :focus-within),
+html.folia-tv [data-explore-surface] :is(button, button *),
+html.folia-tv [data-explore-refresh] {
+    transition: none !important;
+}
+html.folia-tv [data-explore-refresh] { backdrop-filter: none !important; }
+
+/* Keep the focused card inside the scroller, even when the row is flush with its edge. */
+html.folia-tv [data-explore-surface],
+html.folia-tv [data-explore-row] {
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+    scroll-padding: 6px;
+}
+html.folia-tv [data-explore-surface]::-webkit-scrollbar { display: none; }
+html.folia-tv [data-explore-shelf] > div { padding-bottom: 28px; }
+html.folia-tv [data-explore-shelf] > div > div:first-child { margin-bottom: 12px; }
+html.folia-tv [data-explore-shelf] h2 { font-size: 24px; }
+html.folia-tv [data-explore-surface] [data-explore-shelf] [data-explore-body] button[data-explore-card]:not([disabled]):focus {
     border-radius: 14px !important;
-    transform: scale(1.035) translateY(-2px) translateZ(0) !important;
+    transform: none !important;
+    background-color: var(--ex-tint-strong) !important;
+    box-shadow: inset 0 0 0 3px var(--text-primary) !important;
+    transition: none !important;
+}
+@media (min-width: 720px) and (min-height: 420px) {
+    html.folia-tv [data-explore-lead] {
+        flex-direction: row;
+        gap: 24px;
+        --ex-cover: clamp(138px, 34vh, 228px);
+    }
+    html.folia-tv [data-explore-feature] {
+        width: calc(var(--ex-cover) + 16px);
+        padding: 8px;
+        background: var(--ex-tint);
+        border-radius: 16px;
+    }
+    html.folia-tv [data-explore-feature] > [data-explore-beat],
+    html.folia-tv [data-explore-feature] > [data-explore-beat] > .aspect-square { width: 100%; }
+    html.folia-tv [data-explore-feature] > span:last-child { margin-top: 8px; }
+    html.folia-tv [data-explore-feature] > span:last-child > span:first-child {
+        font-weight: 600;
+        font-size: 20px;
+        line-height: 26px;
+        -webkit-line-clamp: 1;
+    }
+    html.folia-tv [data-explore-feature] > span:last-child > span + span { margin-top: 1px; }
+    html.folia-tv [data-explore-lead] [data-explore-row] {
+        --ex-line: clamp(48px, 9.5vh, 66px);
+        border-radius: 14px;
+        background: var(--ex-tint);
+    }
+    html.folia-tv [data-explore-lead] [data-explore-row] [data-explore-ghost],
+    html.folia-tv [data-explore-lead] [data-explore-row] [data-explore-card] {
+        height: var(--ex-line);
+        padding: 4px 14px;
+        gap: 12px;
+        border-radius: 12px;
+    }
+    html.folia-tv [data-explore-lead] [data-explore-thumb="square"],
+    html.folia-tv [data-explore-lead] [data-explore-shape]:not([data-explore-shape="wide"]) {
+        width: calc(var(--ex-line) - 10px);
+    }
+    html.folia-tv [data-explore-lead] [data-explore-row] [data-explore-ghost] > span:first-child,
+    html.folia-tv [data-explore-lead] [data-explore-row] [data-explore-beat] {
+        height: calc(var(--ex-line) - 10px);
+        max-width: 100%;
+    }
+    html.folia-tv [data-explore-lead] [data-explore-row] [data-explore-card] > span:nth-child(2) > span:first-child {
+        font-size: 16px;
+        line-height: 21px;
+    }
+    html.folia-tv [data-explore-lead] [data-explore-row] [data-explore-card] > span:nth-child(2) > span + span {
+        font-size: 13px;
+        line-height: 16px;
+        margin-top: 1px;
+    }
+    html.folia-tv [data-explore-lead] [data-explore-row] .font-mono { font-size: 13px; }
+}
+html.folia-tv [data-ponder="player-bar"] [data-folium-part="progress.time"],
+html.folia-tv [data-ponder="player-bar"] [data-folium-part="progress.duration"] {
+    font-size: 13px;
+    width: auto;
+    min-width: 3.2em;
+    color: var(--text-primary);
+    opacity: .88;
+    white-space: nowrap;
 }
 
 /* 3D 封面轨道卡片 */
-html.folia-tv [data-tv-nav="card"]:focus,
-html.folia-tv [data-grid3d-index]:focus {
-    outline: none !important;
-    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.96),
-                0 0 26px 4px rgba(255, 255, 255, 0.38),
-                0 14px 32px rgba(0, 0, 0, 0.72) !important;
-    transform: scale(1.055) translateY(-4px) translateZ(0) !important;
-    border-radius: 1rem !important;
-    z-index: 40 !important;
+html.folia-tv [data-grid3d-slider]::-webkit-scrollbar { display: none; }
+html.folia-tv [data-grid3d-slider] > div { align-items: center; }
+html.folia-tv [data-grid3d-index] {
+    transform: scale(var(--tv-neighbor-scale, 0.72));
+    opacity: 0.62;
+    transition: transform 140ms ease-out, opacity 140ms ease-out;
 }
+html.folia-tv [data-grid3d-index][data-grid3d-focused="true"] {
+    transform: scale(var(--tv-card-scale, 0.9));
+    opacity: 1;
+    z-index: 2;
+}
+html.folia-tv [data-grid3d-slider] [data-grid3d-index][data-tv-nav="card"][tabindex="0"]:focus {
+    transform: scale(var(--tv-card-scale, 0.9)) !important;
+    border-radius: 1rem !important;
+    transition: transform 140ms ease-out, opacity 140ms ease-out !important;
+    box-shadow: 0 0 0 3px white, 0 0 0 5px rgba(0,0,0,.6) !important;
+}
+html.folia-tv[data-tv-perf-tier="lite"] [data-grid3d-slider] [data-grid3d-index][data-tv-nav="card"][tabindex="0"],
+html.folia-tv[data-tv-perf-tier="compat"] [data-grid3d-slider] [data-grid3d-index][data-tv-nav="card"][tabindex="0"] {
+    transition: none !important;
+}
+
 
 /* 顶部导航、底部胶囊与控制圆钮保持胶囊形态 */
 html.folia-tv [data-tv-nav="tab"]:focus,
@@ -287,10 +385,47 @@ html.folia-tv [data-folia-settings-panel="true"] {
     box-shadow: 0 32px 84px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
 }
 
+/* 大视口保持客厅可读性，短屏仍使用紧凑尺寸。 */
+@media (min-width: 1200px) and (min-height: 670px) {
+    html.folia-tv { font-size: clamp(16px, 1.1vw, 19px); }
+    html.folia-tv [data-folia-settings-panel="true"] {
+        width: min(90vw, 1120px) !important;
+        max-width: 90vw !important;
+    }
+    html.folia-tv [role="dialog"][data-ponder="sign-in"] {
+        width: min(90vw, 960px);
+    }
+    html.folia-tv [data-login-tile] { width: 244px; height: 244px; }
+    html.folia-tv [data-login-tile] .login-code { width: 212px; height: 212px; }
+}
+html.folia-tv [data-ponder="sign-in"] [role="listbox"]:focus {
+    transform: none !important;
+    outline: 2px solid var(--st-t1) !important;
+    outline-offset: -2px !important;
+}
+html.folia-tv .login-code {
+    animation: none;
+    -webkit-mask: none;
+    mask: none;
+}
+@media (max-height: 510px) {
+    html.folia-tv [data-login-layout="column"] { padding-top: 12px; }
+}
+@media (min-width: 560px) and (max-width: 803px) {
+    html.folia-tv [data-login-layout="row"] [data-login-body] {
+        flex-direction: row;
+        align-items: flex-start;
+    }
+    html.folia-tv [data-login-body] > :last-child { flex: 1; }
+}
+
 /* 省电流畅档（lite）下进一步精简非必要阴影过渡开销 */
-html.folia-tv[data-tv-perf-tier="lite"] [data-tv-nav]:focus,
-html.folia-tv[data-tv-perf-tier="lite"] button:focus {
+html.folia-tv[data-tv-perf-tier="lite"] [tabindex="0"]:focus:not(.st-focus-inside):not([data-tv-content]):not([data-tv-nav="settings-row-link"]),
+html.folia-tv[data-tv-perf-tier="compat"] [tabindex="0"]:focus:not(.st-focus-inside):not([data-tv-content]):not([data-tv-nav="settings-row-link"]),
+html.folia-tv[data-tv-perf-tier="lite"] button:focus:not(.st-focus-inside):not([data-tv-nav="settings-row-link"]):not(.bravais-seam-tab),
+html.folia-tv[data-tv-perf-tier="compat"] button:focus:not(.st-focus-inside):not([data-tv-nav="settings-row-link"]):not(.bravais-seam-tab) {
     transition: none !important;
+    box-shadow: 0 0 0 2px white, 0 0 0 4px rgba(0,0,0,0.65) !important;
 }
 
 /* 系统强制高对比度模式（Forced Colors）轮廓线回退 */

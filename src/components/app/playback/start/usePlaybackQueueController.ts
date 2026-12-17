@@ -1,3 +1,4 @@
+import { isAndroidTv } from '../../../../platform/runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { MotionValue } from 'framer-motion';
@@ -892,12 +893,13 @@ export function usePlaybackQueueController({
         askForSong(song);
         // Which start of the song this is: a newer play of this same song asks again under the same key.
         const askedStart = startOfAskedSong();
+        const isCurrentStart = () => askedSongKeyRef.current === songKey && startOfAskedSong() === askedStart;
 
         const onlineLyricsState = await loadOnlineLyricsState(song);
         // Overtaken during that wait: nothing of this song is shown, and the queue stays as it is.
         if (!isLatestPlaybackRequest()) {
             // The play that overtook this one may end without asking for a song of its own.
-            withdrawAsk(song);
+            if (isCurrentStart()) withdrawAsk(song);
             giveBackUnusedCopy();
             isLatestPlaybackRequest.abandon();
             return;
@@ -919,6 +921,9 @@ export function usePlaybackQueueController({
         currentTime.set(0);
         setDuration(0);
         showSong({ ...resolvedSong, onlineLyricsState: onlineLyricsState ?? undefined });
+        // Replaying the same URL needs a separate empty-source commit to restart the deck.
+        const deferCover = isAndroidTv() && preloadedOnlineAudioResult.kind === 'ok'
+            && preloadedOnlineAudioResult.audioSrc !== usePlaybackStore.getState().audioSrc;
         setCachedCoverUrl(null);
         setAudioSrc(null);
         setIsLyricsLoading(true);
@@ -950,15 +955,19 @@ export function usePlaybackQueueController({
         }
         startLoadingToPlay();
 
-        const cachedCoverUrl = await getCachedSongCoverUrl(song);
-        if (askedSongKeyRef.current !== songKey || startOfAskedSong() !== askedStart) {
+        const loadCover = async () => {
+            const cached = await getCachedSongCoverUrl(song).catch(() => null);
+            if (!isCurrentStart()) {
+                if (cached?.startsWith('blob:')) URL.revokeObjectURL(cached);
+                return;
+            }
+            const cover = cached || prefetched?.coverUrl;
+            if (cover) setCachedCoverUrl(cover);
+        };
+        if (!deferCover) await loadCover();
+        if (!isCurrentStart()) {
             giveBackUnusedCopy();
             return;
-        }
-        if (cachedCoverUrl) {
-            setCachedCoverUrl(cachedCoverUrl);
-        } else if (prefetched?.coverUrl) {
-            setCachedCoverUrl(prefetched.coverUrl);
         }
 
         const audioResult = preloadedOnlineAudioResult;
@@ -976,10 +985,11 @@ export function usePlaybackQueueController({
         // every address that is not a blob).
         currentOnlineAudioUrlFetchedAtRef.current = audioResult.audioSrc.startsWith('http') ? audioResult.fetchedAt : null;
         setAudioSrc(audioResult.audioSrc);
+        if (deferCover) void loadCover();
 
         try {
             await loadOnlineSongLyrics(song, prefetched, userId, {
-                isCurrent: () => askedSongKeyRef.current === songKey,
+                isCurrent: isCurrentStart,
                 onLyrics: resolvedLyrics => setLyrics(resolvedLyrics),
                 onPureMusicChange: isPureMusic => {
                     setCurrentSong(prev => {
@@ -1001,20 +1011,22 @@ export function usePlaybackQueueController({
                 onDone: () => setIsLyricsLoading(false),
             });
             // The load has ended; a song still asked for that it left without lyrics may get some from a mod.
-            if (askedSongKeyRef.current === songKey) supplyLyricsAfterEmptyLoad();
+            if (!isCurrentStart()) return;
+            supplyLyricsAfterEmptyLoad();
         } catch (error) {
+            if (!isCurrentStart()) return;
             console.warn('[App] Lyric fetch failed', error);
             setLyrics(null);
             setIsLyricsLoading(false);
-            if (askedSongKeyRef.current === songKey) supplyLyricsAfterEmptyLoad();
+            supplyLyricsAfterEmptyLoad();
         }
 
         try {
             await restoreCachedThemeForSong(song);
-            if (askedSongKeyRef.current !== songKey) return;
         } catch (error) {
             console.warn('Theme load error', error);
         }
+        if (!isCurrentStart()) return;
 
         // Asked again after the waits above: after a whole-queue write during them, the songs fetched ahead
         // are those around this one in the new queue.

@@ -1,4 +1,6 @@
 import React, { useRef } from 'react';
+import { isAndroidTv } from '../../../../platform/runtime';
+import { TvExploreCards } from './TvExploreCards';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
@@ -113,7 +115,9 @@ export const RowBody: React.FC<RowBodyProps> = props => {
             className="-mx-2 flex snap-x scroll-px-2 items-start gap-5 overflow-x-auto px-2 pb-7 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             style={{ maskImage: fade, WebkitMaskImage: fade }}
         >
-            {items.map((item, index) => <Card key={keys[index]} item={item} arrival={arrivalOf(keys[index])} onSelect={() => onSelect(item)} />)}
+            {isAndroidTv()
+                ? <TvExploreCards row={own} items={items} names={keys} onSelect={onSelect} />
+                : items.map((item, index) => <Card key={keys[index]} item={item} arrival={arrivalOf(keys[index])} onSelect={() => onSelect(item)} />)}
             {isLoadingMore && Array.from({ length: GHOST_TILES }, (_, index) => (
                 <GhostTile key={`ghost-${index}`} shape={lastShape} arrival={{ order: index, base: 0, calm }} />
             ))}

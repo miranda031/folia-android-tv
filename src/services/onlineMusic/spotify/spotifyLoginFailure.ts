@@ -10,6 +10,8 @@ import type { LoginCaseId, LoginFailureDetail, LoginStep } from '../../../types/
 // Spotify could not be reached, did not answer in time, asked to wait, or refused. 'sign-in-failed'
 // is of no case: no code came back, or it was not exchanged, and the desktop side tells no more.
 const CASE_OF = new Map<string, LoginCaseId>([
+    ['no-browser', 'no-browser'],
+    ['browser-unfinished', 'browser-unfinished'],
     ['cannot-listen', 'cannot-listen'],
     ['account-not-read', 'account-not-read'],
     ['access-denied', 'not-authorized'],

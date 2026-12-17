@@ -20,6 +20,22 @@ describe('tvNavigationEngine - PlaybackEntryViewPrompt', () => {
         vi.restoreAllMocks();
     });
 
+    it('checks portal priority before DOM order and ignores inert portals', () => {
+        container.innerHTML = '<div data-folia-exit-modal="true" inert></div><div data-testid="ponder-onboarding"></div><button role="combobox" aria-expanded="true"></button>';
+        for (const element of container.children) {
+            vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 40, 40));
+        }
+        const event = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        const combo = container.querySelector('button')!;
+        const first = event();
+        dispatchTvKeyCapture(first);
+        expect(document.activeElement).not.toBe(combo);
+        expect(first.defaultPrevented).toBe(true);
+        container.children[1].remove();
+        dispatchTvKeyCapture(event());
+        expect(document.activeElement).toBe(combo);
+    });
+
     it('identifies playback prompt as an active TV overlay so background Home navigation yields', () => {
         expect(hasActiveTvOverlayOrHigherView()).toBe(false);
 

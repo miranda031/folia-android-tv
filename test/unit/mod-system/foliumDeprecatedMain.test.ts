@@ -189,7 +189,8 @@ describe('Folium 1.5 main entries in the loader', () => {
     /* Copies a fixture mod into userData/mods, enabled as if the user had confirmed it. */
     const install = (name: string) => {
         const directory = path.join(root, 'userData/mods', name);
-        fs.cpSync(path.join(FIXTURES, name), directory, { recursive: true });
+        // Keep the JS copy path. Native cpSync aborts on some Windows Unicode paths.
+        fs.cpSync(path.join(FIXTURES, name), directory, { recursive: true, filter: () => true });
         const { id } = JSON.parse(fs.readFileSync(path.join(directory, 'mod.json'), 'utf8'));
         persisted.set(`mods.enabled.${id}`, { enabled: true, digest: computeModDigest(directory) });
         return id as string;

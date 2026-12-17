@@ -1,3 +1,4 @@
+import { isAndroidTv } from '../../../../platform/runtime';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { noteLibraryStep } from '../../../../nativeBridge/api/libraryTrace.js';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -169,7 +170,7 @@ interface ExploreSectionsProps {
 }
 
 export const ExploreSections: React.FC<ExploreSectionsProps> = ({ page, sections, batches, ownSectionIds, isStale, loadingSectionIds, onPlaySong, onOpenCollection, onLoadMoreOf, pageControls }) => {
-    const calm = useReducedMotionFor('uiMicroMotion');
+    const calm = useReducedMotionFor('uiMicroMotion') || isAndroidTv();
     const [rises] = useState(() => page !== risenPage);
     useEffect(() => { risenPage = page; }, [page]);
     const names = namesOf(sections, ownSectionIds);

@@ -115,13 +115,13 @@ const AppearancePage: React.FC = () => {
         {
             value: 'compat',
             title: tierLabelOf('compat'),
-            desc: isZh ? 'GPU零崩溃 · 极光流动 · 老电视/盒子首选' : 'Zero WebGL · Aurora glow · Old TV/Box',
+            desc: t('options.tvCompatDesc'),
             Icon: Sparkles,
         },
         {
             value: 'lite',
             title: tierLabelOf('lite'),
-            desc: isZh ? '0.6x 渲染 · 30fps 背景 · 久用不卡' : '0.6x DPR · 30fps shader',
+            desc: t('options.tvLiteDesc'),
             Icon: Zap,
         },
         {
@@ -133,7 +133,7 @@ const AppearancePage: React.FC = () => {
         {
             value: 'high',
             title: tierLabelOf('high'),
-            desc: isZh ? '1.0x 原生分辨率 · 完整双层混色' : '1.0x DPR · Full dual shaders',
+            desc: t('options.tvHighDesc'),
             Icon: Sparkles,
         },
     ];
@@ -197,9 +197,8 @@ const AppearancePage: React.FC = () => {
                         )}
                     />
                     <Row
-                        title="退出应用"
-                        desc="停止后台播放服务并安全关闭退出 Folia TV（亦可在主界面按遥控器返回键呼出）"
-                        onClick={() => useExitModalStore.getState().openExitModal()}
+                        label={t('commandPalette.commands.app-exit.title')}
+                        hint={t('commandPalette.commands.app-exit.description')}
                     >
                         <button
                             type="button"
@@ -208,7 +207,7 @@ const AppearancePage: React.FC = () => {
                             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-400 font-medium text-xs border border-red-500/30 transition-all"
                         >
                             <Power size={13} />
-                            <span>退出应用</span>
+                            <span>{t('commandPalette.commands.app-exit.title')}</span>
                         </button>
                     </Row>
                 </Group>

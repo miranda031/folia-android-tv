@@ -14,12 +14,11 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.Locale;
-import java.util.concurrent.CountDownLatch;
+import java.net.SocketTimeoutException;
+import java.net.BindException;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.FormBody;
@@ -58,17 +57,25 @@ final class SpotifyAuth {
             + "user-library-read user-library-modify user-follow-read user-follow-modify "
             + "user-read-private user-read-email user-top-read user-read-recently-played";
 
-    private static final long ATTEMPT_MS = 3 * 60 * 1000L;
+    private static final long ATTEMPT_MS = 10 * 60 * 1000L;
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build();
 
-    private static volatile ServerSocket server;
-    private static volatile CountDownLatch pending;
-    private static volatile String lastError;
-    /** 失败的真实原因（HTTP 码 / Spotify 的 error 字段 / 回调里缺什么），给诊断报告用。 */
-    private static volatile String lastDetail;
+    private static Attempt current;
+    private static long credentialVersion;
+    private static final Object refreshLock = new Object();
+
+    static final class Attempt {
+        final String key;
+        final String state = randomBase64Url(24);
+        final String verifier = randomBase64Url(64);
+        ServerSocket server;
+        Uri page;
+
+        Attempt(String key) { this.key = key; }
+    }
 
     private SpotifyAuth() { }
 
@@ -95,150 +102,143 @@ final class SpotifyAuth {
 
     /** 当前可用令牌（过期前 60 秒刷新）。没有登录时返回 null。 */
     static String accessToken(Context context) throws IOException {
-        SharedPreferences store = prefs(context);
-        String access = store.getString(KEY_ACCESS, null);
-        long expiresAt = store.getLong(KEY_EXPIRES, 0L);
-        if (access != null && !access.isEmpty() && System.currentTimeMillis() < expiresAt - 60_000L) return access;
-        String refresh = store.getString(KEY_REFRESH, null);
-        if (refresh == null || refresh.isEmpty()) return null;
+        // 刷新串行执行，网络等待期间允许用户退出或切换账号。
+        synchronized (refreshLock) {
+            return refreshIfNeeded(context);
+        }
+    }
+
+    private static String refreshIfNeeded(Context context) throws IOException {
+        long version;
+        String refresh;
+        synchronized (SpotifyAuth.class) {
+            version = credentialVersion;
+            SharedPreferences store = prefs(context);
+            String access = store.getString(KEY_ACCESS, null);
+            long expiresAt = store.getLong(KEY_EXPIRES, 0L);
+            if (access != null && !access.isEmpty() && System.currentTimeMillis() < expiresAt - 60_000L) return access;
+            refresh = store.getString(KEY_REFRESH, null);
+            if (refresh == null || refresh.isEmpty()) return null;
+        }
         JSONObject tokens = tokenRequest(new FormBody.Builder()
                 .add("grant_type", "refresh_token")
                 .add("refresh_token", refresh)
                 .add("client_id", CLIENT_ID)
                 .build());
-        if (tokens == null) {
-            signOut(context);
-            return null;
-        }
-        saveTokens(context, tokens);
-        return tokens.optString("access_token", null);
-    }
-
-    /**
-     * 完整登录：起回环监听 → 打开系统浏览器 → 等回调 → 换令牌。阻塞调用（调用方放在后台线程）。
-     * 成功返回账号 id，取消/失败返回 null，失败原因在 {@link #lastError()}。
-     */
-    static String signIn(Context context) throws IOException {
-        if (signedInId(context) == null) {
-            // 清掉旧令牌，避免浏览器里还留着别的账号的授权会话时直接静默通过。
-            signOut(context);
-        }
-        lastError = null;
-        lastDetail = null;
-        String verifier = randomBase64Url(64);
-        String challenge = base64Url(sha256(verifier));
-        CountDownLatch latch = new CountDownLatch(1);
-        pending = latch;
-        try {
-            startListener(context, verifier, latch);
-            String url = "https://accounts.spotify.com/authorize?response_type=code"
-                    + "&client_id=" + Uri.encode(CLIENT_ID)
-                    + "&redirect_uri=" + Uri.encode(REDIRECT_URI)
-                    + "&scope=" + Uri.encode(SCOPES)
-                    + "&code_challenge_method=S256&code_challenge=" + Uri.encode(challenge)
-                    + "&state=" + Uri.encode(verifier.substring(0, 16));
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
-            if (!latch.await(ATTEMPT_MS, TimeUnit.MILLISECONDS)) {
-                lastError = "browser-unfinished";
+        synchronized (SpotifyAuth.class) {
+            if (version != credentialVersion) throw new IOException("Spotify account changed");
+            if (tokens == null) throw new IOException("Spotify token refresh unavailable");
+            if ("invalid_grant".equals(tokens.optString("error"))) {
+                credentialVersion++;
+                prefs(context).edit().clear().apply();
+                return null;
             }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            lastError = "browser-unfinished";
-        } finally {
-            stopListener();
-            pending = null;
+            saveTokens(context, tokens);
+            return tokens.optString("access_token", null);
         }
-        if (lastError != null) return null;
-        // 令牌存下来就算登录成功：资料页（/v1/me）只是展示信息，Spotify 的公共 Web API 会对
-        // 这个 client 直接回 429，拿不到也不该把登录判死；资料由渲染层用 pathfinder 再拉。
-        return signedInId(context);
     }
 
-    /** 用户从登录窗口取消：关掉回环监听，登录线程会尽快结束。 */
-    static void cancel() {
-        CountDownLatch latch = pending;
-        if (latch != null) latch.countDown();
-        stopListener();
+    // 在插件队列中登记，再启后台线程。取消与重开只对同一次授权生效。
+    static synchronized Attempt begin(String key) {
+        if (current != null) cancel(current.key);
+        current = new Attempt(key);
+        return current;
     }
 
-    static void signOut(Context context) {
+    static synchronized void cancel(String key) {
+        if (current == null || !current.key.equals(key)) return;
+        if (current.server != null) {
+            try { current.server.close(); } catch (IOException ignored) { }
+        }
+        current = null;
+    }
+
+    static synchronized void signOut(Context context) {
+        if (current != null) cancel(current.key);
+        credentialVersion++;
         prefs(context).edit().clear().apply();
     }
 
-    static String lastError() {
-        return lastError;
+    static synchronized boolean openPage(Context context, String key) {
+        if (current == null || !current.key.equals(key) || current.page == null) return false;
+        Intent intent = new Intent(Intent.ACTION_VIEW, current.page);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            context.startActivity(intent);
+            return true;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
-    static String lastDetail() {
-        return lastDetail;
-    }
-
-    // ── 回环监听 ────────────────────────────────────────────────────────────
-
-    private static void startListener(Context context, String verifier, CountDownLatch latch) throws IOException {
-        ServerSocket socket = new ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1"));
-        server = socket;
-        Thread thread = new Thread(() -> {
-            try (Socket client = socket.accept()) {
-                String requestLine = readRequestLine(client.getInputStream());
-                Uri uri = requestLine == null ? null : Uri.parse("http://127.0.0.1" + requestLine.split(" ")[1]);
-                String code = uri == null ? null : uri.getQueryParameter("code");
-                String error = uri == null ? null : uri.getQueryParameter("error");
-                String state = uri == null ? null : uri.getQueryParameter("state");
-                boolean refused = "access_denied".equals(error);
-                if (code == null) {
-                    lastError = refused ? "not-authorized" : "failed";
-                    lastDetail = "callback without code: " + (requestLine == null ? "(no request line)" : requestLine);
-                    writePage(client.getOutputStream(), refused ? "未授权。请回到 Folia 重试。" : "登录未完成。请回到 Folia 重试。");
-                } else {
-                    try {
-                        JSONObject tokens = tokenRequest(new FormBody.Builder()
-                                .add("grant_type", "authorization_code")
-                                .add("code", code)
-                                .add("redirect_uri", REDIRECT_URI)
-                                .add("client_id", CLIENT_ID)
-                                .add("code_verifier", verifier)
-                                .build());
-                        if (tokens == null) {
-                            lastError = "failed";
-                            lastDetail = "token exchange failed: " + tokenDetail;
-                            writePage(client.getOutputStream(), "登录未完成。请回到 Folia 重试。");
-                        } else {
-                            saveTokens(context, tokens);
-                            try {
-                                fetchProfile(context);
-                            } catch (IOException profileError) {
-                                // 资料页失败不影响登录态：令牌已经存下，下次登录状态会重新拉资料。
-                                lastDetail = "profile fetch failed: " + profileError.getMessage();
-                            }
-                            writePage(client.getOutputStream(), "已登录 Spotify，可以回到 Folia 了。");
-                        }
-                    } catch (IOException failed) {
-                        lastError = "failed";
-                        lastDetail = "callback exchange error: " + failed.getMessage();
-                        writePage(client.getOutputStream(), "登录未完成。请回到 Folia 重试。");
-                    }
-                }
-            } catch (IOException ignored) {
-                // 监听被取消（窗口关闭）时这里会 IOException，属正常结束。
-            } finally {
-                latch.countDown();
+    /** 后台等待本轮授权回调。返回空表示成功，其他值由登录窗口解释。 */
+    static String signIn(Context context, Attempt attempt) {
+        long deadline = android.os.SystemClock.elapsedRealtime() + ATTEMPT_MS;
+        try (ServerSocket socket = new ServerSocket()) {
+            synchronized (SpotifyAuth.class) {
+                if (current != attempt) return "browser-unfinished";
+                socket.setReuseAddress(true);
+                socket.bind(new java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 4);
+                attempt.server = socket;
+                attempt.page = Uri.parse("https://accounts.spotify.com/authorize?response_type=code"
+                        + "&client_id=" + Uri.encode(CLIENT_ID)
+                        + "&redirect_uri=" + Uri.encode(REDIRECT_URI)
+                        + "&scope=" + Uri.encode(SCOPES)
+                        + "&code_challenge_method=S256&code_challenge=" + Uri.encode(base64Url(sha256(attempt.verifier)))
+                        + "&state=" + Uri.encode(attempt.state));
+                if (!openPage(context, attempt.key)) return "no-browser";
             }
-        }, "folia-spotify-oauth");
-        thread.setDaemon(true);
-        thread.start();
-    }
-
-    private static void stopListener() {
-        ServerSocket socket = server;
-        server = null;
-        if (socket != null) {
-            try {
-                socket.close();
-            } catch (IOException ignored) {
-                // 已关。
+            // 浏览器预连接、图标请求和旧页面的迟到回调不能结束当前登录。
+            while (true) {
+                long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                if (remaining <= 0) return "browser-unfinished";
+                socket.setSoTimeout((int) remaining);
+                try (Socket client = socket.accept()) {
+                    client.setSoTimeout(2000);
+                    String line = readRequestLine(client.getInputStream());
+                    if (line == null || !line.startsWith("GET /login?")) continue;
+                    Uri uri = Uri.parse("http://127.0.0.1" + line.split(" ")[1]);
+                    if (!attempt.state.equals(uri.getQueryParameter("state"))) continue;
+                    synchronized (SpotifyAuth.class) {
+                        if (current != attempt) return "browser-unfinished";
+                        attempt.page = null;
+                    }
+                    String code = uri.getQueryParameter("code");
+                    if (code == null || code.isEmpty()) {
+                        writePage(client.getOutputStream(), "未授权。请回到 Folia 重试。");
+                        return "access_denied".equals(uri.getQueryParameter("error")) ? "access-denied" : "failed";
+                    }
+                    JSONObject tokens = tokenRequest(new FormBody.Builder()
+                            .add("grant_type", "authorization_code")
+                            .add("code", code)
+                            .add("redirect_uri", REDIRECT_URI)
+                            .add("client_id", CLIENT_ID)
+                            .add("code_verifier", attempt.verifier)
+                            .build());
+                    if (tokens == null || tokens.has("error") || tokens.optString("refresh_token", "").isEmpty()) {
+                        writePage(client.getOutputStream(), "登录未完成。请回到 Folia 重试。");
+                        return "failed";
+                    }
+                    synchronized (SpotifyAuth.class) {
+                        if (current != attempt) return "browser-unfinished";
+                        credentialVersion++;
+                        prefs(context).edit().remove(KEY_USER).apply();
+                        saveTokens(context, tokens);
+                    }
+                    // 资料由 login_status 读取，不在浏览器里等第二次网络请求。
+                    writePage(client.getOutputStream(), "已登录 Spotify，可以回到 Folia 了。");
+                    return null;
+                }
+            }
+        } catch (BindException occupied) {
+            return "cannot-listen";
+        } catch (SocketTimeoutException timeout) {
+            return attempt.page == null ? "no-answer" : "browser-unfinished";
+        } catch (IOException | RuntimeException failed) {
+            return "unreachable";
+        } finally {
+            synchronized (SpotifyAuth.class) {
+                if (current == attempt) current = null;
             }
         }
     }
@@ -277,11 +277,7 @@ final class SpotifyAuth {
 
     // ── 令牌与资料 ──────────────────────────────────────────────────────────
 
-    /** 上一次 token 请求的失败细节（HTTP 状态与响应体），随 lastDetail 带进诊断。 */
-    private static volatile String tokenDetail;
-
     private static JSONObject tokenRequest(RequestBody form) throws IOException {
-        tokenDetail = null;
         Request request = new Request.Builder()
                 .url("https://accounts.spotify.com/api/token")
                 .post(form)
@@ -289,22 +285,25 @@ final class SpotifyAuth {
         try (Response response = HTTP.newCall(request).execute()) {
             String body = response.body() == null ? "" : response.body().string();
             if (!response.isSuccessful()) {
-                tokenDetail = "HTTP " + response.code() + " " + body.trim();
+                // 仅明确失效才清除旧凭据，网络波动和限流不能把用户登出。
+                if (response.code() == 400) {
+                    try {
+                        JSONObject failure = new JSONObject(body);
+                        if ("invalid_grant".equals(failure.optString("error"))) return failure;
+                    } catch (JSONException ignored) { }
+                }
                 return null;
             }
             try {
                 JSONObject json = new JSONObject(body);
                 if (json.optString("access_token", "").isEmpty()) {
-                    tokenDetail = "no access_token in " + body.trim();
                     return null;
                 }
                 return json;
             } catch (JSONException error) {
-                tokenDetail = "unreadable token body: " + body.trim();
                 return null;
             }
         } catch (IOException error) {
-            tokenDetail = "token request error: " + error.getMessage();
             throw error;
         }
     }
@@ -319,26 +318,6 @@ final class SpotifyAuth {
         String refresh = json.optString("refresh_token", "");
         if (!refresh.isEmpty()) editor.putString(KEY_REFRESH, refresh);
         editor.apply();
-    }
-
-    /** 资料页只是展示信息：拿不到就留空，下次登录状态再拉（公共 Web API 可能回 429）。 */
-    private static void fetchProfile(Context context) throws IOException {
-        String access = accessToken(context);
-        if (access == null) return;
-        Request request = new Request.Builder()
-                .url("https://api.spotify.com/v1/me")
-                .header("Authorization", "Bearer " + access)
-                .build();
-        try (Response response = HTTP.newCall(request).execute()) {
-            if (!response.isSuccessful() || response.body() == null) return;
-            String body = response.body().string();
-            try {
-                JSONObject profile = new JSONObject(body);
-                prefs(context).edit().putString(KEY_USER, profile.toString()).apply();
-            } catch (JSONException ignored) {
-                // 资料拿不到不影响登录态。
-            }
-        }
     }
 
     static JSONObject profile(Context context) {

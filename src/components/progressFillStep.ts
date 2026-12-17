@@ -7,10 +7,13 @@ export const PROGRESS_FILL_STEPS_PER_DEVICE_PIXEL = 4;
  * Which drawable step a progress fraction falls on, for a track `deviceWidth` device pixels wide.
  * Returns null when the width is not known yet; the caller then paints every value as before.
  */
-export const getProgressFillStep = (progress: number, deviceWidth: number): number | null => {
+export const getProgressFillStep = (progress: number, deviceWidth: number, wholePixels = false): number | null => {
     if (!(deviceWidth > 0)) return null;
     const clamped = Math.min(1, Math.max(0, progress));
-    return Math.round(clamped * deviceWidth * PROGRESS_FILL_STEPS_PER_DEVICE_PIXEL);
+    // TV keeps the same quarter-pixel units, but skips subpixel-only repaints.
+    const pixels = clamped * deviceWidth;
+    if (wholePixels) return (clamped === 1 ? deviceWidth : Math.round(pixels)) * PROGRESS_FILL_STEPS_PER_DEVICE_PIXEL;
+    return Math.round(pixels * PROGRESS_FILL_STEPS_PER_DEVICE_PIXEL);
 };
 
 /** The progress fraction a step stands for, so every frame on the same step paints the same edge. */

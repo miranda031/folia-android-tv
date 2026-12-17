@@ -1,3 +1,4 @@
+import { OnlineProviderError } from '../../../types/onlineMusic';
 import type { LoginFailureKind, LoginState, LoginStep, OnlineProviderId } from '../../../types/onlineMusic';
 import type { LoginFailure } from '../../../types/loginFailure';
 import type {
@@ -436,6 +437,15 @@ export const createProviderLoginSession = (deps: ProviderLoginSessionDeps): Prov
             result = await auth.checkLogin(round.providerId, key);
         } catch (error) {
             if (!isCurrent(round)) return;
+            // 未收到 HTTP 响应的网络中断沿用原码重试，不重试授权拒绝或平台限流。
+            if (error instanceof OnlineProviderError && error.code === 'network'
+                && error.httpStatus === undefined && error.retryAfterMs === undefined
+                && round.transientFailures < PROVIDER_LOGIN_TRANSIENT_POLL_LIMIT) {
+                round.transientFailures += 1;
+                note('poll:retry', { polls: round.polls, attempt: round.transientFailures, code: error.code }, 'warn');
+                scheduleNextPoll(round, key);
+                return;
+            }
             note('check:error', { polls: round.polls, scanned: round.scanned, ...describeLoginError(error) }, 'warn');
             fail(round, 'error', 'check-error', failureAt(round, 'check', { error }));
             return;

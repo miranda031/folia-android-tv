@@ -1,6 +1,7 @@
 // Vietnamese (vi) interface text, laid out line for line like en.ts.
 
 export default {
+  "tvUpdateIncompatible": "Gói cập nhật, phiên bản hoặc chữ ký không khớp. Hãy giữ ứng dụng hiện tại và kiểm tra nguồn tải.",
   "libraryBravais": {
     "suiteName": "Không gian Bravais",
     "homeTitle": "Thư viện",
@@ -596,6 +597,7 @@ export default {
       }
     },
     "commands": {
+      "app-exit": { "title": "Thoát Folia", "description": "Dừng nhạc và thoát" },
       "settings-ponder-hints": { "title": "Gợi ý hướng dẫn Khám phá", "description": "Chọn thời điểm hiển thị gợi ý nhấn giữ G" },
       "ponder-hints-always": { "title": "Gợi ý Khám phá: Luôn hiển thị", "description": "Hiển thị gợi ý giữ G trên mọi nút điều khiển có hướng dẫn" },
       "ponder-hints-unseen": { "title": "Gợi ý Khám phá: Chỉ nơi chưa xem", "description": "Ngừng gợi ý nút điều khiển khi đã xem hướng dẫn" },
@@ -1500,6 +1502,7 @@ export default {
     "loginNoBrowserYtm": "Đăng nhập YouTube Music yêu cầu đã cài đặt Chrome, Edge, Chromium hoặc Brave.",
     "loginCodeWaiting": "Đang chờ xác nhận trên trình duyệt",
     "loginTitleSpotify": "Đăng nhập Spotify",
+    "loginNoteSpotifyAndroid": "Đăng nhập và xác nhận trên trình duyệt trong 10 phút. Có thể dùng email. Kiểm tra trình duyệt nếu trang không mở. Có thể quản lý danh sách, chưa thể phát nhạc Spotify.",
     "loginNoteSpotify": "Chọn “Đồng ý” trên trang Spotify mở trong trình duyệt của bạn",
     "loginCaseSpotifyUnfinished": "Không xác nhận trong vòng 10 phút",
     "loginCaseSpotifyDenied": "Vui lòng chọn “Đồng ý” trên trang Spotify",
@@ -1891,6 +1894,9 @@ export default {
     "lyricMatchPriorityDesc": "Khi nhiều nguồn lời đều có kết quả khớp độ tin cậy cao, ưu tiên nguồn này trước."
   },
   "options": {
+    "tvCompatDesc": "Nền tĩnh cho TV cũ",
+    "tvLiteDesc": "Nền tĩnh. Cadenza tô sáng từng từ, tắt hiệu ứng trôi và gợn sóng.",
+    "tvHighDesc": "Độ phân giải gốc, nền theo nhịp",
     "latticePerformanceMode": "Performance first",
     "latticePerformanceModeDesc": "On by default: drops the wall grain layer, vignette, poster stacking and hover filters, and lowers cover resolution one step.",
     "aiApiKeySavedDescLocal": "The key is kept on this device (used to call the AI directly; never uploaded) and is not shown again. Type a new key and save to replace it.",
@@ -4030,6 +4036,10 @@ export default {
     "unknownAlbum": "Album không rõ",
   },
   "localMusic": {
+    "scanDeviceMusic": "Quét nhạc trên thiết bị",
+    "scanDeviceMusicDone": "Đã quét và nhập {{count}} bài hát",
+    "scanDeviceMusicEmpty": "Không tìm thấy tệp nhạc mới trên thiết bị",
+    "scanDeviceMusicFailed": "Không thể quét nhạc trên thiết bị",
     "foldersAndPlaylists": "Thư mục",
     "albums": "Album",
     "artists": "Nghệ sĩ",

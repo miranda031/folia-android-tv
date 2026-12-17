@@ -6,8 +6,7 @@
 // 抢夺子弹窗（如主题工坊、歌词工作台、登录弹窗、下拉框、快捷调色器）焦点的冲突。
 
 import { isTextEntryTarget } from '../utils/keyboardTargets';
-import { useBravaisSeamStore } from '../library/suites/bravais/bravaisSeamLevel';
-import { useBravaisUiStore } from '../library/suites/bravais/bravaisUiStore';
+import { tvWallControls } from '../utils/tvWallControls';
 import { setIsPanelOpen, useAppViewStore } from '../stores/useAppViewStore';
 import { useCollectionNavigationStore } from '../stores/useCollectionNavigationStore';
 import { useSearchNavigationStore } from '../stores/useSearchNavigationStore';
@@ -52,9 +51,13 @@ export function stepRangeInput(input: HTMLInputElement, deltaDirection: -1 | 1):
 
 /** 查询 DOM 中可见且未处于 inert 状态的最后一个（即最顶层 Portal）匹配节点。 */
 function queryTopmostVisible(selector: string): HTMLElement | null {
-    const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector));
+    return findVisible(document.querySelectorAll<HTMLElement>(selector));
+}
+
+function findVisible(nodes: ArrayLike<HTMLElement>, selector?: string): HTMLElement | null {
     for (let i = nodes.length - 1; i >= 0; i -= 1) {
         const node = nodes[i];
+        if (selector && !node.matches(selector)) continue;
         if (node.closest('[inert], [aria-hidden="true"]')) continue;
         const rect = node.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) continue;
@@ -99,7 +102,6 @@ function resolveWidgetKeyBehavior(
             return 'pass-through';
         }
         if (key === 'ArrowUp' || key === 'ArrowDown') {
-            active.blur();
             return 'spatial';
         }
         return 'pass-through';
@@ -107,10 +109,9 @@ function resolveWidgetKeyBehavior(
 
     // 3. 自管理焦点的 Listbox（如登录窗口左侧平台列表 PlatformColumn）
     if (active.matches('[role="listbox"][tabindex="0"]')) {
-        if (key === 'ArrowUp' || key === 'ArrowDown') {
-            return 'pass-through';
-        }
-        return 'spatial';
+        const horizontal = active.getAttribute('aria-orientation') === 'horizontal';
+        const horizontalKey = key === 'ArrowLeft' || key === 'ArrowRight';
+        return horizontal === horizontalKey ? 'pass-through' : 'spatial';
     }
 
     // 4. Tabs 条（StudioWindow / Sheet 顶部的横向页签）：左右键由 Tabs 自身循环切换并激活
@@ -270,12 +271,8 @@ export function handleSettingsTvNavigation(
             getActiveSideBtn()?.focus({ preventScroll: true });
             return true;
         }
-        if (key === 'ArrowUp' || key === 'ArrowDown') {
-            active.blur();
-            // 继续向下执行空间导航
-        } else {
-            return false;
-        }
+        // 相邻控件接手时再失焦。
+        if (key !== 'ArrowUp' && key !== 'ArrowDown') return false;
     }
 
     // 2. 左侧分类栏
@@ -550,6 +547,7 @@ function handleSearchWorkspaceNavigation(workspace: HTMLElement, event: Keyboard
     if (searchInput && active === searchInput) {
         if (direction === 'left' || direction === 'up') return true;
         if (direction === 'right') {
+            if (searchInput.selectionStart !== searchInput.value.length) return true;
             const closeBtn = workspace.querySelector<HTMLElement>('[data-tv-nav="search-close"]');
             if (closeBtn) {
                 event.preventDefault();
@@ -712,7 +710,6 @@ function handlePlayerViewNavigation(event: KeyboardEvent, key: string): boolean 
     const direction = tvDirectionOf(key);
     if (!direction) return false;
 
-    const playerRoot = document.body;
     const playerBar = document.querySelector<HTMLElement>('[data-ponder="player-bar"]');
     const panelToggle = document.querySelector<HTMLElement>('[data-tv-nav="player-panel-toggle"]');
     const playButton = document.querySelector<HTMLElement>('[data-folia-player-bar-play="true"]');
@@ -746,6 +743,18 @@ function handlePlayerViewNavigation(event: KeyboardEvent, key: string): boolean 
         return true;
     }
 
+    // Keep horizontal navigation on the control row. Entering the seek bar
+    // accidentally would turn every subsequent left/right press into a seek.
+    const progress = playerBar?.querySelector<HTMLInputElement>('input[data-tv-nav="player-progress"]');
+    if (direction === 'down' && progress && playerBar?.contains(active) && isTvFocusableVisible(progress)) {
+        if (active !== progress) focusTvElement(progress);
+        return true;
+    }
+    if (direction === 'up' && active === progress && playButton && isTvFocusableVisible(playButton)) {
+        focusTvElement(playButton);
+        return true;
+    }
+
     // 仅在播放页可见控件集合中做空间寻路（避免跳进隐藏的背景层）
     const allowedSet = new Set<HTMLElement>();
     if (playerBar) {
@@ -762,7 +771,7 @@ function handlePlayerViewNavigation(event: KeyboardEvent, key: string): boolean 
     let bestScore = Number.POSITIVE_INFINITY;
 
     for (const candidate of allowedSet) {
-        if (candidate === active) continue;
+        if (candidate === active || (candidate === progress && (direction === 'left' || direction === 'right'))) continue;
         const r = candidate.getBoundingClientRect();
         const cx = r.left + r.width / 2;
         const cy = r.top + r.height / 2;
@@ -789,7 +798,6 @@ function handlePlayerViewNavigation(event: KeyboardEvent, key: string): boolean 
     } else if (direction === 'left' && active === panelToggle && playButton && isTvFocusableVisible(playButton)) {
         focusTvElement(playButton);
     }
-    void playerRoot;
     return true;
 }
 
@@ -933,7 +941,6 @@ function handleCommandPaletteNavigation(palette: HTMLElement, event: KeyboardEve
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation();
-        queryInput.blur();
         const firstBodyTarget = (body ? collectTvFocusables(body)[0] : null)
             ?? (pinnedRow ? collectTvFocusables(pinnedRow)[0] : null);
         if (firstBodyTarget) focusTvElement(firstBodyTarget);
@@ -1345,13 +1352,13 @@ function handleBravaisTvNavigation(bravaisRoot: HTMLElement, event: KeyboardEven
     if (key === 'Escape') {
         const hasSubLayer = Boolean(useCollectionNavigationStore.getState().snapshot?.stack.length);
         const focusedTile = bravaisRoot.querySelector<HTMLElement>('.bravais-tile.is-focused');
-        const hasOpenPanel = useBravaisUiStore.getState().panelFor !== null;
+        const wall = tvWallControls(bravaisRoot);
         // 根墙面且菜单被缩小隐藏时，按返回键直接把左侧菜单恢复出来（防迷路兜底）
-        if (!hasSubLayer && !expandedTile && !focusedTile && !hasOpenPanel && useBravaisSeamStore.getState().level === 'hidden') {
+        if (!hasSubLayer && !expandedTile && !focusedTile && wall && !wall.hasPanel() && wall.level() === 'hidden') {
             event.preventDefault();
             event.stopPropagation();
             event.stopImmediatePropagation();
-            useBravaisSeamStore.getState().restore();
+            wall.open();
             focusBravaisSeamWhenReady(bravaisRoot);
             return true;
         }
@@ -1526,18 +1533,35 @@ export function hasActiveTvOverlayOrHigherView(): boolean {
     return false;
 }
 
+// One DOM query per key for portals. Resolve priority separately from DOM order.
+const overlaySelectors = {
+    exitModal: '[data-folia-exit-modal="true"]',
+    tvUpdateModal: '[data-folia-tv-update-modal="true"]',
+    playbackPrompt: '[data-folia-playback-prompt="true"], [data-testid="playback-entry-view-prompt"]',
+    ponderModal: '[data-testid="ponder-onboarding"]',
+    openCombobox: '[role="combobox"][aria-expanded="true"]',
+    openPopover: '.st-pop:not([inert])',
+    openQuickMenu: '.lattice-tools-panel:not([inert]), [data-bravais-seam-menu]:not([inert]), [data-bravais-focus-menu]:not([inert])',
+    topSheet: '[data-folia-sheet="true"]:not([inert])',
+    studioWindow: '[data-folia-studio-window="true"]:not([inert])',
+    settingsPanel: '[data-folia-settings-panel="true"]',
+    commandPalette: '[data-folia-keyboard-window="true"]',
+};
+const overlaySelector = Object.values(overlaySelectors).join(', ');
+
 /**
  * 顶层捕获阶段统一入口。返回 true 表示事件已被对应高层级接管（底层 Home 等无需再插手）。
  */
 export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
-    if (event.ctrlKey || event.altKey || event.metaKey) return false;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.keyCode === 229) return false;
     const key = event.key;
     if (!ARROW_KEYS.has(key) && key !== 'Escape') return false;
 
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
+    const overlays = Array.from(document.querySelectorAll<HTMLElement>(overlaySelector));
     // 层级 0：专属退出确认弹窗（ExitConfirmModal）
-    const exitModal = queryTopmostVisible('[data-folia-exit-modal="true"]');
+    const exitModal = findVisible(overlays, overlaySelectors.exitModal);
     if (exitModal) {
         if (key === 'Escape') {
             event.preventDefault();
@@ -1550,7 +1574,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 0.2：电视端版本更新弹窗（TvUpdateModal）
-    const tvUpdateModal = queryTopmostVisible('[data-folia-tv-update-modal="true"]');
+    const tvUpdateModal = findVisible(overlays, overlaySelectors.tvUpdateModal);
     if (tvUpdateModal) {
         if (key === 'Escape') {
             event.preventDefault();
@@ -1563,7 +1587,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 0.5：首启引导提问弹窗（PlaybackEntryViewPrompt：选择资料库界面与播放进入视图）
-    const playbackPrompt = queryTopmostVisible('[data-folia-playback-prompt="true"], [data-testid="playback-entry-view-prompt"]');
+    const playbackPrompt = findVisible(overlays, overlaySelectors.playbackPrompt);
     if (playbackPrompt) {
         if (key === 'Escape') {
             event.preventDefault();
@@ -1589,7 +1613,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 0.6：Ponder 帮助引导弹窗（UserGuideModal）
-    const ponderModal = queryTopmostVisible('[data-testid="ponder-onboarding"]');
+    const ponderModal = findVisible(overlays, overlaySelectors.ponderModal);
     if (ponderModal) {
         if (key === 'Escape') {
             event.preventDefault();
@@ -1602,7 +1626,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 1：展开的 CustomSelect 下拉框（触发器自身监听上下方向键、回车与 Escape）
-    const openCombobox = document.querySelector<HTMLElement>('[role="combobox"][aria-expanded="true"]');
+    const openCombobox = overlays.find(node => node.matches(overlaySelectors.openCombobox));
     if (openCombobox) {
         if (active !== openCombobox) {
             openCombobox.focus({ preventScroll: true });
@@ -1611,7 +1635,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 2：展开的 Popover 浮层（如播放控制面板的歌词样式/背景小图选择器、主题工坊取色器气泡）
-    const openPopover = queryTopmostVisible('.st-pop:not([inert])');
+    const openPopover = findVisible(overlays, overlaySelectors.openPopover);
     if (openPopover) {
         if (key === 'Escape') {
             if (!openPopover.contains(event.target as Node)) {
@@ -1633,9 +1657,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 2.5：墙面右下角快捷菜单面板（.lattice-tools-panel）、侧缝「⋯」菜单（[data-bravais-seam-menu]）与歌曲卡「⋯」菜单
-    const openQuickMenu = queryTopmostVisible(
-        '.lattice-tools-panel:not([inert]), [data-bravais-seam-menu]:not([inert]), [data-bravais-focus-menu]:not([inert])',
-    );
+    const openQuickMenu = findVisible(overlays, overlaySelectors.openQuickMenu);
     if (openQuickMenu) {
         if (key === 'Escape') {
             if (openQuickMenu.hasAttribute('data-bravais-seam-menu') && !openQuickMenu.contains(event.target as Node)) {
@@ -1659,7 +1681,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 3：最顶层 Sheet 对话框（登录窗口、主题快编器、均衡器、歌词偏移/过滤、确认框等）
-    const topSheet = queryTopmostVisible('[data-folia-sheet="true"]:not([inert])');
+    const topSheet = findVisible(overlays, overlaySelectors.topSheet);
     if (topSheet) {
         if (key === 'Escape') {
             // 让 Sheet.tsx 自己的 document 监听按 LIFO 关闭最顶层 Sheet 并自动恢复 opener 焦点
@@ -1669,7 +1691,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 4：StudioWindow 二级工作台（ThemePark 主题工坊 / VisPlayground 歌词动效工作台）
-    const studioWindow = queryTopmostVisible('[data-folia-studio-window="true"]:not([inert])');
+    const studioWindow = findVisible(overlays, overlaySelectors.studioWindow);
     if (studioWindow) {
         if (key === 'Escape') {
             // 若有 over 覆盖层则 StudioWindow 自身关闭 over；否则冒泡给 SettingsModal 关闭工作台并恢复 opener 焦点
@@ -1679,13 +1701,13 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
     }
 
     // 层级 5：SettingsModal 主设置窗口
-    const settingsPanel = queryTopmostVisible('[data-folia-settings-panel="true"]');
+    const settingsPanel = findVisible(overlays, overlaySelectors.settingsPanel);
     if (settingsPanel) {
         return handleSettingsTvNavigation(settingsPanel, event, key);
     }
 
     // 层级 6：命令面板（CommandPalette）
-    const commandPalette = queryTopmostVisible('[data-folia-keyboard-window="true"]');
+    const commandPalette = findVisible(overlays, overlaySelectors.commandPalette);
     if (commandPalette) {
         return handleCommandPaletteNavigation(commandPalette, event, key);
     }
@@ -1736,7 +1758,7 @@ export function dispatchTvKeyCapture(event: KeyboardEvent): boolean {
 
 /** 冒泡阶段确认键兜底：让非原生 <button>/<a> 的可聚焦卡片与选项响应遥控器 OK 键，并衔接 Bravais 折叠/展开焦点。 */
 export function dispatchTvEnterBubble(event: KeyboardEvent): void {
-    if (event.key !== 'Enter' || event.repeat) return;
+    if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229) return;
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const active = document.activeElement;
     if (!(active instanceof HTMLElement) || active === document.body) {
@@ -1772,7 +1794,7 @@ export function dispatchTvEnterBubble(event: KeyboardEvent): void {
     const ownerBravais = active.closest<HTMLElement>('[data-library-stage="bravais"]');
     if (ownerBravais && (active.getAttribute('data-bravais-seam-action') === 'hide' || active.closest('[data-bravais-seam-menu]'))) {
         window.setTimeout(() => {
-            if (useBravaisSeamStore.getState().level === 'hidden') {
+            if (tvWallControls(ownerBravais)?.level() === 'hidden') {
                 const nowActive = document.activeElement;
                 if (!nowActive || nowActive === document.body || !isTvFocusableVisible(nowActive as HTMLElement)) {
                     focusBravaisSeamTabWhenReady(ownerBravais);

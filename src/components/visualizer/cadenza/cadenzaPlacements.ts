@@ -265,18 +265,12 @@ export const buildWordPlacements = (
                 : emphasis > 1
                     ? 8
                     : Math.max(12, Math.round((Math.PI * 2 * radius) / Math.max(step * 1.1, 10)));
-            const candidates = radius === 0
-                ? [[0, 0]]
-                : Array.from({ length: sampleCount }, (_, sampleIndex) => {
-                    const angle = baseAngle + (sampleIndex / sampleCount) * Math.PI * 2;
-                    const ellipseY = radius * (emphasis > 1 ? 0.8 : 0.92);
-                    return [
-                        Math.cos(angle) * radius,
-                        Math.sin(angle) * ellipseY,
-                    ] as const;
-                });
-
-            for (const [dx, dy] of candidates) {
+            // Generate offsets lazily so the first collision-free candidate ends the search.
+            const ellipseY = radius * (emphasis > 1 ? 0.8 : 0.92);
+            for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
+                const angle = baseAngle + (sampleIndex / sampleCount) * Math.PI * 2;
+                const dx = radius === 0 ? 0 : Math.cos(angle) * radius;
+                const dy = radius === 0 ? 0 : Math.sin(angle) * ellipseY;
                 const left = preferredX + dx - padding;
                 const top = preferredY + dy - collisionHeight - padding;
                 const right = left + collisionWidth + padding * 2;

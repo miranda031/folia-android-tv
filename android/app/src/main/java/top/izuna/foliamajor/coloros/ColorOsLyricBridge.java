@@ -325,6 +325,8 @@ public final class ColorOsLyricBridge {
      * 注意这里只 **加** 字段：歌词是 metadata 的附加项，不是替代品，
      * 封面、时长、歌名这些一个都不能被它顶掉（协议第 7 节）。
      */
+    // ColorOS reads a vendor-specific lyricInfo key outside the Android SDK key list.
+    @android.annotation.SuppressLint("WrongConstant")
     public static void attach(MediaMetadata.Builder builder, String songKey) {
         if (builder == null) {
             return;

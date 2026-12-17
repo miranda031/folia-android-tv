@@ -436,6 +436,24 @@ describe('online QQ lyric candidate plumbing', () => {
         expect(otherArtistNameMock).toHaveBeenCalledExactlyOnceWith(ytmSong);
     });
 
+    it.each(['match', 'save'])('drops a superseded lyric match when replay starts during %s', async phase => {
+        let current = true;
+        const lyrics = { lines: [], isWordByWord: false };
+        lyricsMock.mockResolvedValueOnce({ lyrics, mainText: '', isPureMusic: false, chorusRanges: [] });
+        autoMatchMock.mockImplementationOnce(async () => {
+            if (phase === 'match') current = false;
+            return { isPureMusic: true };
+        });
+        if (phase === 'save') saveLyricsStateMock.mockImplementationOnce(async () => { current = false; });
+        const onStateChange = vi.fn();
+        await loadOnlineSongLyrics(song, null, null, {
+            isCurrent: () => current, onLyrics: vi.fn(), onDone: vi.fn(), onStateChange,
+        });
+        expect(autoMatchMock).toHaveBeenCalledOnce();
+        expect(saveLyricsStateMock).toHaveBeenCalledTimes(phase === 'save' ? 1 : 0);
+        expect(onStateChange).toHaveBeenCalledExactlyOnceWith(null);
+    });
+
     it('reports done before the auto-match search finishes, so audio never waits on it', async () => {
         // onDone is what releases playback. Auto-match asks every provider for a BETTER lyric file
         // and takes seconds when it finds none - an instrumental interlude matches nothing

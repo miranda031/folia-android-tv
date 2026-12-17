@@ -662,6 +662,28 @@ describe('providerLoginSession · serial starts, transient checks and the self-c
         expect(auth.startLogin).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps the same scanned code after a dropped network request', async () => {
+        auth.checkLogin.mockResolvedValueOnce({ state: 'scanned' })
+            .mockRejectedValueOnce(new OnlineProviderError('network', 'offline'))
+            .mockResolvedValueOnce({ state: 'confirmed' });
+        const session = createSession();
+        await session.start('qq').settled;
+        await manual.advance(POLL * 2);
+        expect(session.getSnapshot().phase).toBe('scanned');
+        await manual.advance(POLL);
+        expect(session.getSnapshot().phase).toBe('confirmed');
+        expect(auth.startLogin).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not repeat an HTTP rejection', async () => {
+        auth.checkLogin.mockRejectedValueOnce(new OnlineProviderError('network', 'denied', 'qq', undefined, 403));
+        const session = createSession();
+        await session.start('qq').settled;
+        await manual.advance(POLL * 3);
+        expect(session.getSnapshot().phase).toBe('error');
+        expect(auth.checkLogin).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps checking through transient network failures while the code is still valid', async () => {
         auth.checkLogin
             .mockResolvedValueOnce({ state: 'error', transient: true, failure: { httpStatus: 502 } } satisfies LoginState)

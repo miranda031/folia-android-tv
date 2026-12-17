@@ -1,4 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
+import { isAndroidTv } from '../../../../platform/runtime';
+import { TvLeadLines } from './TvExploreCards';
 import { motion } from 'framer-motion';
 import { Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -54,8 +56,8 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
             className={`group flex w-full items-center gap-4 rounded-2xl px-2.5 py-2 text-left transition-colors hover:bg-[var(--ex-tint)] ${FOCUS_RING}`}
             style={cellOf(place)}
         >
-            <span className={`flex shrink-0 justify-center ${hasWideSlot ? 'w-24' : 'w-[54px]'}`}>
-                <span data-explore-beat className={`relative block h-[54px] overflow-hidden bg-[var(--ex-tint)] ${face.shape === 'wide' ? 'w-24 rounded-xl' : face.shape === 'round' ? 'w-[54px] rounded-full' : 'w-[54px] rounded-xl'}`}>
+            <span data-explore-thumb={hasWideSlot ? "wide" : "square"} className={`flex shrink-0 justify-center ${hasWideSlot ? 'w-24' : 'w-[54px]'}`}>
+                <span data-explore-beat data-explore-shape={face.shape} className={`relative block h-[54px] overflow-hidden bg-[var(--ex-tint)] ${face.shape === 'wide' ? 'w-24 rounded-xl' : face.shape === 'round' ? 'w-[54px] rounded-full' : 'w-[54px] rounded-xl'}`}>
                     <Picture url={face.pictureUrl} size={200} className="h-full w-full" />
                     {item.kind === 'song' && (
                         <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -99,6 +101,7 @@ const LargeEntry: React.FC<{ item: OmniExploreItem; arrival: Arrival; onSelect: 
         <motion.button
             ref={own}
             type="button"
+            data-explore-feature
             variants={LARGE}
             custom={arrival}
             transformTemplate={fromAfar}
@@ -157,7 +160,7 @@ export const LeadBody: React.FC<RowBodyProps> = props => {
 
     return (
         <motion.div data-explore-body variants={BODY} custom={leave} initial="away" animate="here" exit="gone">
-            <div className="flex flex-col gap-8 lg:flex-row lg:gap-12">
+            <div data-explore-lead className="flex flex-col gap-8 lg:flex-row lg:gap-12">
                 <LargeEntry key={keys[0]} item={first} arrival={largeArrival} onSelect={() => onSelect(first)} />
                 {/* Columns of five. Two are in view where each then has 340px for its lines (a list of 704px), one where not,
                     and they fill the list's width to the pixel: wherever the list rests, at its end too, whole columns are in
@@ -169,7 +172,7 @@ export const LeadBody: React.FC<RowBodyProps> = props => {
                 <motion.div
                     ref={own}
                     data-explore-row
-                    layoutScroll
+                    layoutScroll={!isAndroidTv()}
                     onScroll={onScroll}
                     className="-m-1 grid snap-x scroll-px-1 auto-cols-[minmax(100%,1fr)] content-start gap-x-6 overflow-x-auto p-1 [scrollbar-width:none] @min-[704px]:auto-cols-[minmax(calc((100%_-_1.5rem)/2),1fr)] [&::-webkit-scrollbar]:hidden"
                     style={{ gridTemplateRows: `repeat(${LEAD_LISTED}, minmax(var(--ex-line, 0px), auto))` }}
@@ -179,7 +182,10 @@ export const LeadBody: React.FC<RowBodyProps> = props => {
                     {Array.from({ length: Math.ceil(places / LEAD_LISTED) }, (_, column) => (
                         <span key={`post-${column}`} data-explore-post aria-hidden className="pointer-events-none snap-start" style={cellOf(column * LEAD_LISTED)} />
                     ))}
-                    {others.map((item, index) => (
+                    {isAndroidTv() ? (
+                        <TvLeadLines row={own} items={others} names={keys} onSelect={onSelect}
+                            cellOf={cellOf} columnSize={LEAD_LISTED} hasWideSlot={hasWideSlot} />
+                    ) : others.map((item, index) => (
                         <LeadLine key={keys[index + 1]} item={item} place={index} hasWideSlot={hasWideSlot} arrival={arrivalOf(keys[index + 1])} onSelect={() => onSelect(item)} />
                     ))}
                     {isLoadingMore && Array.from({ length: LEAD_LISTED }, (_, index) => (

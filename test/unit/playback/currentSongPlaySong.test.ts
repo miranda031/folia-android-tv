@@ -23,7 +23,7 @@ const env = vi.hoisted(() => ({
     /** What the audio source answers for a song id; a plain http address when nothing is set. */
     audioResultFor: new Map<string, unknown>(),
     prefetchedFor: new Map<string, unknown>(),
-    coverFor: new Map<string, string>(),
+    coverFor: new Map<string, string | Promise<string>>(),
     /** Song ids whose lyric load is held until the promise resolves. */
     lyricsGate: new Map<string, Promise<unknown>>(),
     /** How often a load that ended without lyrics asked a mod for some. */
@@ -181,6 +181,58 @@ const deferred = <T,>() => {
 };
 
 describe('playSong and the current song (online)', () => {
+    it('does not withdraw a later replay when two requests for the same song overlap', async () => {
+        const { queue, watch } = mount();
+        await queue.playSong(songA, [songA, songB]);
+        watch.take();
+        const first = deferred<OnlineLyricsState | null>();
+        const second = deferred<OnlineLyricsState | null>();
+        env.lyricsStateFor.set('1', first.promise);
+        const older = queue.playSong(songA, [songA, songB]);
+        await vi.waitFor(() => expect(watch.log.at(-1)).toContain('wait lyrics state 1'));
+        watch.take();
+        env.lyricsStateFor.set('1', second.promise);
+        const newer = queue.playSong(songA, [songA, songB]);
+        await vi.waitFor(() => expect(watch.log.at(-1)).toContain('wait lyrics state 1'));
+        first.resolve(null);
+        await older;
+        second.resolve(null);
+        await newer;
+        expect(usePlaybackStore.getState().audioSrc).toBe('https://audio.test/1');
+        expect(env.lyricCallbacks.get('1')?.isCurrent()).toBe(true);
+    });
+
+    it('starts TV audio before the cover arrives and releases a stale cover after replay', async () => {
+        vi.stubGlobal('navigator', { userAgent: 'Android FoliaTV' });
+        const revoke = vi.spyOn(URL, 'revokeObjectURL');
+        const { queue } = mount({ address: true });
+        const cover = deferred<string>();
+        env.coverFor.set('1', cover.promise);
+        const first = queue.playSong(songA, [songA, songB]);
+        await vi.waitFor(() => expect(usePlaybackStore.getState().audioSrc).toBe('https://audio.test/1'));
+        const oldLyrics = env.lyricCallbacks.get('1')!;
+        env.coverFor.set('1', 'blob:new');
+        await queue.playSong(songA, [songA, songB]);
+        expect(oldLyrics.isCurrent()).toBe(false);
+        cover.resolve('blob:stale');
+        await first;
+        await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:stale'));
+        expect(usePlaybackStore.getState().cachedCoverUrl).toBe('blob:new');
+    });
+
+    it('keeps the new lyrics when an earlier online lyric request rejects', async () => {
+        const { queue, watch } = mount();
+        let reject!: (e: Error) => void;
+        env.lyricsGate.set('1', new Promise<void>((_, fail) => { reject = fail; }));
+        const first = queue.playSong(songA, [songA, songB]);
+        await vi.waitFor(() => expect(env.lyricCallbacks.has('1')).toBe(true));
+        await queue.playSong(songB, [songA, songB]);
+        watch.take();
+        reject(new Error('offline'));
+        await first;
+        expect(watch.take()).toEqual([]);
+    });
+
     it('lets a mod supply lyrics when a load that found none ends, only for the song still asked for', async () => {
         const { queue } = mount();
         const lyricsA = deferred<void>();

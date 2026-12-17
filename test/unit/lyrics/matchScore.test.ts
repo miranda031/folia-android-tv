@@ -4,6 +4,10 @@ import { calculateMatchScore, calculateMatchScoreDetails, normalizeLyricMatchTex
 // test/unit/lyrics/matchScore.test.ts
 
 describe('calculateMatchScore', () => {
+    it('matches traditional song and artist names with simplified search results', () => {
+        expect(normalizeLyricMatchText('葉問與樂團')).toBe('叶问与乐团');
+    });
+
     it('keeps non-Chinese international letters while removing punctuation', () => {
         expect(normalizeLyricMatchText('さよならの夏 - Café!')).toBe('sayonarano夏 café');
         expect(normalizeLyricMatchText('안녕, мир?')).toBe('안녕 мир');

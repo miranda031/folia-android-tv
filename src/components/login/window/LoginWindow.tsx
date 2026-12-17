@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import type { OnlineProviderId } from '../../../types/onlineMusic';
 import { KIT_EASE, KIT_MOTION, useKitReducedMotion } from '../../modal/settings/kit/motion';
+import { isAndroidTv } from '../../../platform/runtime';
 import Sheet from '../../shared/Sheet';
 import type { LoginOrigin } from '../loginWindowStore';
 import { PlatformMark, platformMarkOf } from '../PlatformMark';
@@ -111,7 +112,7 @@ export const LoginWindow: React.FC<LoginWindowProps> = ({
     isOpen, onClose, title, closeTip, providerId, providerLabel, rings, column, tile, message, below, origin = null, overlay, quiet = false, leavesThrough = false,
 }) => {
     const narrow = useNarrow();
-    const still = useKitReducedMotion();
+    const still = useKitReducedMotion() || isAndroidTv();
     const mark = providerId ? platformMarkOf(providerId, providerLabel) : null;
     // 这个平台的颜色，和画在它上面的字的颜色。
     const colour = { '--login-pc': mark?.color ?? 'var(--st-t3)', '--login-on-pc': mark?.onColor ?? 'var(--st-win)' } as React.CSSProperties;
@@ -150,7 +151,7 @@ export const LoginWindow: React.FC<LoginWindowProps> = ({
                             className="login-fade absolute inset-0"
                             style={{ background: 'radial-gradient(62% 120% at 100% 0%, color-mix(in srgb, var(--login-pc) 17%, transparent), transparent 72%)' }}
                         />
-                        {rings && !narrow && (
+                        {rings && !narrow && !still && (
                             <svg className="login-rings login-fade absolute overflow-visible" width="1" height="1" style={{ left: TILE_CENTER.x, top: TILE_CENTER.y }}>
                                 <circle r="104" /><circle r="104" /><circle r="104" />
                             </svg>
@@ -159,9 +160,9 @@ export const LoginWindow: React.FC<LoginWindowProps> = ({
                 )}
                 overlay={overlay && <div className="absolute inset-0" style={colour}>{overlay(narrow)}</div>}
             >
-                <div style={colour} data-login-still={still || undefined} className={narrow ? 'flex flex-col gap-4' : 'pb-1 pt-[70px]'}>
+                <div style={colour} data-login-still={still || undefined} data-login-layout={narrow ? 'row' : 'column'} className={narrow ? 'flex flex-col gap-4' : 'pb-1 pt-[70px]'}>
                     {narrow && <div className={`-mx-2 ${fades}`}>{column('row')}</div>}
-                    <div className={narrow ? 'flex flex-col items-center gap-4' : 'flex gap-6'}>
+                    <div data-login-body className={narrow ? 'flex flex-col items-center gap-4' : 'flex gap-6'}>
                         {tile}
                         <div className={`${narrow ? 'flex w-full min-w-0' : 'flex min-w-0 flex-1'} ${fades}`}>{message}</div>
                     </div>

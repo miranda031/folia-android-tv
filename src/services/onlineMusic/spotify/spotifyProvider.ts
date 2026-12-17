@@ -168,9 +168,9 @@ export const spotifyProvider: OnlineMusicProvider = {
     auth: {
         getLoginTexts: () => ({
             title: 'home.loginTitleSpotify',
-            note: 'home.loginNoteSpotify',
+            note: IS_ANDROID_WEBVIEW ? 'home.loginNoteSpotifyAndroid' : 'home.loginNoteSpotify',
             caseNotes: {
-                'browser-unfinished': 'home.loginCaseSpotifyUnfinished',
+                'browser-unfinished': IS_ANDROID_WEBVIEW ? 'login.caseUnfinished' : 'home.loginCaseSpotifyUnfinished',
                 'not-authorized': 'home.loginCaseSpotifyDenied',
                 'cannot-listen': 'home.loginCaseSpotifyPort',
             },

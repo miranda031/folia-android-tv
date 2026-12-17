@@ -8,7 +8,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%20TV%20%7C%20Google%20TV%20%7C%20Projector-10b981?style=for-the-badge&logo=android)](https://github.com/miranda031/folia-android-tv/releases/latest)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-f59e0b?style=for-the-badge)](LICENSE)
 
-[**⬇️ 立即下载最新电视版 APK (v0.7.25-tv.14)**](https://github.com/miranda031/folia-android-tv/releases/download/v0.7.25-tv.14/Folia-Android-TV-0.7.25-tv.14.apk) · [**📺 零基础电视安装图文教程**](docs/TV_INSTALL_GUIDE.md) · [**上游桌面版仓库**](https://github.com/chthollyphile/folia-major)
+[**下载最新公开版 APK**](https://github.com/miranda031/folia-android-tv/releases/latest) · [**📺 电视安装与升级指南**](docs/TV_INSTALL_GUIDE.md) · [**上游桌面版仓库**](https://github.com/chthollyphile/folia-major)
 
 </div>
 
@@ -21,7 +21,9 @@
 针对客厅 **3 米视距（10-foot UI）**、**纯遥控器五向键（D-Pad）盲操**以及**智能电视差异巨大的芯片与内存配置**，本项目从底层 Android 原生 Activity 到前端空间焦点引擎、主题工作台与着色器渲染管线进行了全方位电视化改造，让你在家中电视或整面投影墙上享受如同音乐艺术展般的沉浸式逐字歌词与音频可视化体验。
 
 > [!TIP]
-> **零门槛快速体验**：直接前往 [**Releases 页面**](https://github.com/miranda031/folia-android-tv/releases/latest) 下载签好名的 `Folia-Android-TV-0.7.25-tv.14.apk`，配合下方的 [**3 分钟保姆级电视安装图文教程**](#保姆级电视安装图文教程)（支持手机无线直装、豆包 AI 拍照指路、电脑 ADB 与 U 盘安装），任何品牌安卓电视一看就会！
+> 在 [GitHub Releases](https://github.com/miranda031/folia-android-tv/releases/latest) 下载文件名为 `Folia-Android-TV-版本号.apk` 的安装包。请先阅读[安装和升级说明](docs/TV_INSTALL_GUIDE.md)。代码分支的版本可能比公开版新。
+>
+> Spotify 需要电视上有可用的浏览器，并且网络能访问 Spotify 和所选登录服务。第三方登录的可用性因设备与网络而异。
 
 ---
 
@@ -31,9 +33,9 @@
 | :--- | :--- |
 | **原生 Android TV 宿主层** | 内置 `LEANBACK_LAUNCHER` 电视桌面高清横幅图标、横屏全屏沉浸模式、屏幕常亮防休眠保护，以及搜狗等电视输入法关闭后自动夺回 WebView 遥控焦点的防丢焦补丁。 |
 | **9 层级遥控器空间焦点引擎** | 全新设计 `tvNavigationEngine` 2D 几何空间寻路与 **LIFO 返回键层级栈**：无论是弹窗、快捷下拉菜单、设置分页、侧边抽屉还是主页封面墙，遥控器上下左右键指哪打哪，绝无焦点死胡同，高对比发光焦点框一目了然。 |
-| **Bravais 无限书库墙电视适配** | 支持遥控器在无限封面墙与顶部控制胶囊间丝滑穿梭；菜单最小化后提供常驻发光**边缘唤醒胶囊（Edge Handle）**；支持左侧 `⌘` 按钮或遥控器菜单键一键呼出**全局命令面板与快捷菜单**（快速搜歌而不会误弹全屏软键盘遮挡画面）。 |
-| **8 款一键大屏主题 + 遥控调色** | 彻底解决原版触屏取色盘在电视上无法操作的问题！内置 **8 款电视精选高对比主题预设**（极夜流光、琥珀暖金、深海霓虹、樱霞微醺等），并将 HSV 调色盘改造为遥控器左右方向键步进调节。 |
-| **电视硬件识别与自适应降载** | 原生 `TvHardwareBridge` 自动探测电视 CPU 核心数、运行内存（RAM）、GPU 型号与刷新率，智能匹配 **旗舰高刷 / 均衡标准 / 流畅优先 / 省电长稳** 四档渲染策略，内置 30 秒内存与掉帧守护看门狗，2GB 内存老电视连续播放数小时依然丝滑不卡顿！ |
+| **Bravais 无限书库墙电视适配** | 支持遥控器在无限封面墙与顶部控制胶囊间切换焦点；菜单最小化后提供常驻发光**边缘唤醒胶囊（Edge Handle）**；支持左侧 `⌘` 按钮或遥控器菜单键一键呼出**全局命令面板与快捷菜单**（快速搜歌而不会误弹全屏软键盘遮挡画面）。 |
+| **8 款一键大屏主题 + 遥控调色** | 内置 **8 款电视精选高对比主题预设**（极夜流光、琥珀暖金、深海霓虹、樱霞微醺等），并将 HSV 调色盘改造为遥控器左右方向键步进调节。 |
+| **电视硬件识别与自适应降载** | 原生 `TvHardwareBridge` 自动探测电视 CPU 核心数、运行内存（RAM）、GPU 型号与刷新率，智能匹配 **旗舰高刷 / 均衡标准 / 流畅优先 / 省电长稳** 四档渲染策略，内置 30 秒内存与掉帧守护看门狗。实际表现取决于机型、系统 WebView 版本和所选效果。 |
 | **在线音源 + 本地音乐 + 硬件媒体键** | 完整保留网易云、QQ 音乐、酷狗音乐、Navidrome 与本地音乐库支持；原生打通电视遥控器实体 **播放/暂停、上一首、下一首、快进/快退与菜单键**。 |
 
 ---
@@ -85,37 +87,21 @@
 
 | 遥控器按键 | 功能说明 |
 | :--- | :--- |
-| **方向键 `↑` `↓` `←` `→`** | 在封面墙、顶部胶囊、快捷菜单、设置项与底部播控栏之间移动高亮焦点；在色彩/数值滑块上按 `←` / `→` 精细调节 |
+| **方向键** | 首页左右移动焦点，确认或向下打开页签。播放栏左右选择按钮，向下进入进度条，左右调整进度，向上返回播放按钮。 |
 | **确定键 `OK / Enter`** | 激活当前高亮按钮、播放选中歌曲、展开下拉快捷菜单；全屏歌词隐藏控制栏时按一下唤醒控制栏 |
-| **返回键 `Back`** | 严格按层级依次关闭：下拉菜单 → 命令面板/设置弹窗 → 搜索抽屉 → 从播放舞台退回主页；在主页连按两次退出应用 |
-| **菜单键 `☰`**（或界面左侧 `⌘`） | 在任意界面直接呼出 / 收起 **全局命令面板**（快速搜歌、切视图、换主题、打开设置） |
+| **返回键** | 关闭当前弹窗或返回上层。如果出现退出提示，可选择取消、后台听歌或退出。 |
+| **菜单键** | 播放页开关右侧面板，首页打开设置或恢复书库墙菜单。 |
 | **实体媒体键 `⏯` `⏮` `⏭`** | 全局直接控制播放/暂停、上一曲、下一曲 |
 
 ---
 
-## 保姆级电视安装图文教程
+## 电视安装与升级
 
-> 完整细节与常见问题排错请查阅独立长文：👉 **[《Folia 电视版零基础保姆级安装图文教程》(docs/TV_INSTALL_GUIDE.md)](docs/TV_INSTALL_GUIDE.md)**
+请先阅读[安装与升级指南](docs/TV_INSTALL_GUIDE.md)，尤其是覆盖安装和签名不一致时的注意事项。
 
-### 1. 一图看懂安装全流程
-先在 [**Releases**](https://github.com/miranda031/folia-android-tv/releases/latest) 下载 `Folia-Android-TV-0.7.25-tv.14.apk`，确保手机/电脑与电视连在同一个路由器 Wi-Fi 下：
+可通过 U 盘或 Android 调试桥（ADB）安装。不同电视的系统设置和安装限制不同，请参阅对应机型的说明。
 
-![Folia Android TV 零基础安装总览](./docs/images/tutorial_overview.jpg)
-
-### 2. 全品牌电视 / 投影仪开启「ADB 调试 & 未知来源」速查表
-无论是**小米/Redmi、海信/Vidda、TCL/雷鸟、创维/酷开、长虹、康佳、索尼、华为智慧屏**还是**极米/当贝/坚果投影仪**，对照下图 20 秒即可打开调试开关：
-
-![全品牌电视开启 ADB 调试与未知来源速查表](./docs/images/tutorial_tv_adb_brands.png)
-
-### 3. 最推荐：用手机「甲壳虫 ADB 助手」无线四步秒装
-不用电脑也不用找 U 盘，安卓手机装个 **甲壳虫 ADB 助手**，输入电视 IP 点连接 → 在电视屏幕弹窗点「允许」→ 点 `+` 号选 APK 即可装好（苹果 iPhone 用户可在电视装「欢视助手 / 当贝市场」扫码网页上传）：
-
-![手机无线安装 Folia 电视版四步流程](./docs/images/tutorial_phone_steps.jpg)
-
-### 4. 偷懒神器：让「豆包 / AI 智能体」拍照指路，或用电脑 / U 盘安装
-找不到自家老电视的隐藏菜单？打开手机 **豆包 / Kimi / DeepSeek** 拍一下电视设置界面发给它，或者开**豆包实时视频通话**让它看着屏幕教你按！电脑党也可用图形工具、3 行 ADB 命令或让电脑端 AI 智能体全自动代装：
-
-![用豆包 AI 智能体辅助安装与电脑端全攻略](./docs/images/tutorial_ai_and_pc_steps.png)
+![电视安装流程示意图，版本以 Releases 页面为准](./docs/images/tutorial_overview.jpg)
 
 ---
 
@@ -123,8 +109,8 @@
 
 ### 环境要求
 - **Node.js** `>= 22`（推荐 Node 24 LTS）
-- **JDK** `21`
-- **Android SDK**（`compileSdk 36`，`minSdk 24`）
+- **JDK** `21`（将 `JAVA_HOME` 指向本机 JDK 21）
+- **Android SDK**（`compileSdk 36`，`minSdk 21`）
 
 ### 构建步骤
 
@@ -132,18 +118,19 @@
 # 1. 克隆仓库并安装前端依赖
 git clone https://github.com/miranda031/folia-android-tv.git
 cd folia-android-tv
-npm install
+npm ci
 
 # 2. 构建前端资源并同步到 Capacitor Android 工程
-npm run build
-npx cap sync android
+npm run cap:sync:android
 
 # 3. 编译 Android TV 安装包（Windows 下使用 gradlew.bat）
 cd android
-./gradlew assembleRelease
+./gradlew assembleDebug
 ```
 
 ---
+
+调试包输出到 `android/app/build/outputs/apk/debug/`。如需自行签名，请按 `android/keystore.properties.example` 配置本机的 `android/keystore.properties`，再执行 `./gradlew assembleRelease`。请勿提交密钥或口令。自行签名的应用不能直接覆盖签名不同的公开版。
 
 ## 致谢与上游项目
 

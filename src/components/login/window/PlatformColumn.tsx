@@ -184,6 +184,7 @@ export const PlatformColumn: React.FC<PlatformColumnProps> = ({ rows, chosenId, 
             <div
                 ref={listRef}
                 role="listbox"
+                aria-orientation={lie === 'row' ? 'horizontal' : 'vertical'}
                 tabIndex={0}
                 aria-label={t('home.onlineProvider')}
                 aria-activedescendant={lit ? `login-row-${lit.providerId}` : undefined}

@@ -4,10 +4,11 @@
 // 1. 支持「启动时自动检查更新」（enableUpdateCheck）、
 //    「发现新版本自动下载更新包」（enableAutoUpdate）、
 //    「国内镜像加速下载」（useMirrorAcceleration）。
-// 2. 通过 GitHub Releases API 检查 whycfawa/folia-android 最新版本，智能比对语义化版本与 -tv.N 构建号。
+// 2. 通过 GitHub Releases API 检查 miranda031/folia-android-tv 最新版本，智能比对语义化版本与 -tv.N 构建号。
 // 3. 调用原生 FoliaNative.downloadUpdateApk 流式下载 APK 并实时同步进度百分比，
 //    下载完成后支持自动或按遥控器确认键调用 FoliaNative.installUpdateApk 拉起系统安装器完成升级。
 
+import i18n from '../i18n/config';
 import { create } from 'zustand';
 import { isAndroidTv } from '../platform/runtime';
 import { IS_ANDROID_WEBVIEW } from '../utils/platform';
@@ -91,6 +92,15 @@ type NativeUpdaterPlugin = {
         listenerFunc: (data: { bytesRead?: number; totalBytes?: number; percent?: number }) => void,
     ) => Promise<{ remove: () => Promise<void> } | { remove: () => void }>;
 };
+
+export function updateErrorMessage(error: unknown): string {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message === 'TV_UPDATE_INCOMPATIBLE' ||
+        (error && typeof error === 'object' && 'code' in error && error.code === 'TV_UPDATE_INCOMPATIBLE')) {
+        return i18n.t('tvUpdateIncompatible');
+    }
+    return message;
+}
 
 const getFoliaNative = (): NativeUpdaterPlugin | null => {
     if (typeof window === 'undefined') return null;
@@ -193,7 +203,27 @@ interface GithubReleaseItem {
     body?: string;
     html_url?: string;
     draft?: boolean;
+    prerelease?: boolean;
     assets?: GithubReleaseAsset[];
+}
+
+// Only offer a complete public TV release from this repository. In particular,
+// coexistence and local upgrade builds can carry a different signing certificate.
+export function selectTvRelease(releases: GithubReleaseItem[], current: string) {
+    let best: { release: GithubReleaseItem; version: string; url: string; fileName: string } | null = null;
+    for (const release of releases) {
+        if (!release || release.draft || release.prerelease || !Array.isArray(release.assets)) continue;
+        const tag = release.tag_name ?? '';
+        if (!/^v?\d+\.\d+\.\d+-tv\.\d+$/.test(tag)) continue;
+        const version = normalizeVersionTag(tag);
+        if (compareFoliaVersions(version, best?.version ?? current) <= 0) continue;
+        const fileName = `Folia-Android-TV-${version}.apk`;
+        const url = `${GITHUB_RELEASES_PAGE}/download/${tag}/${fileName}`;
+        if (release.assets.some(asset => asset?.name === fileName && asset.browser_download_url === url && (asset.size ?? 1) > 0)) {
+            best = { release, version, fileName, url };
+        }
+    }
+    return best;
 }
 
 async function fetchJsonText(url: string): Promise<string> {
@@ -231,7 +261,7 @@ async function fetchJsonText(url: string): Promise<string> {
 }
 
 const currentAppVersion = normalizeVersionTag(
-    typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.7.25-tv.16',
+    typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.7.25-tv.28',
 );
 
 export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
@@ -287,26 +317,14 @@ export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
         try {
             const rawText = await fetchJsonText(GITHUB_RELEASES_API);
             const parsed = JSON.parse(rawText) as unknown;
-            const releases: GithubReleaseItem[] = Array.isArray(parsed)
-                ? (parsed as GithubReleaseItem[]).filter(r => r && !r.draft)
-                : [];
-
-            let bestRelease: GithubReleaseItem | null = null;
-            let bestVersion = state.currentVersion;
-
-            for (const rel of releases) {
-                const candidateTag = normalizeVersionTag(rel.tag_name || rel.name || '');
-                if (!candidateTag) continue;
-                if (compareFoliaVersions(candidateTag, bestVersion) > 0) {
-                    bestVersion = candidateTag;
-                    bestRelease = rel;
-                }
-            }
-
+            const best = selectTvRelease(Array.isArray(parsed) ? parsed : [], state.currentVersion);
             const now = Date.now();
-            if (!bestRelease || compareFoliaVersions(bestVersion, state.currentVersion) <= 0) {
+            if (!best) {
                 set({
                     status: 'up-to-date',
+                    apkUrl: null,
+                    apkFileName: null,
+                    downloadedFilePath: null,
                     latestVersion: state.currentVersion,
                     lastCheckedAt: now,
                 });
@@ -319,13 +337,8 @@ export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
                 return;
             }
 
-            const assets = Array.isArray(bestRelease.assets) ? bestRelease.assets : [];
-            const tvApkAsset = assets.find(a => /tv.*\.apk$/i.test(String(a.name || '')))
-                ?? assets.find(a => /\.apk$/i.test(String(a.name || '')));
-
-            const apkUrl = tvApkAsset?.browser_download_url ?? null;
-            const apkFileName = tvApkAsset?.name ?? `Folia-Android-TV-${bestVersion}.apk`;
-            const releasePageUrl = bestRelease.html_url || GITHUB_RELEASES_PAGE;
+            const { release: bestRelease, version: bestVersion, fileName: apkFileName, url: apkUrl } = best;
+            const releasePageUrl = `${GITHUB_RELEASES_PAGE}/tag/${bestRelease.tag_name}`;
             const releaseNotes = String(bestRelease.body || '').trim() || `发现新版本 v${bestVersion}`;
 
             set({
@@ -351,7 +364,7 @@ export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
                 }
             }
         } catch (error) {
-            const msg = error instanceof Error ? error.message : String(error);
+            const msg = updateErrorMessage(error);
             set({
                 status: 'error',
                 errorMessage: msg,
@@ -425,7 +438,7 @@ export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
                 await get().installDownloadedUpdate();
             }
         } catch (error) {
-            const msg = error instanceof Error ? error.message : String(error);
+            const msg = updateErrorMessage(error);
             set({
                 status: 'error',
                 errorMessage: `下载更新包失败 (${msg})`,
@@ -446,7 +459,11 @@ export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
     installDownloadedUpdate: async () => {
         const state = get();
         const plugin = getFoliaNative();
-        if (!state.downloadedFilePath || !plugin?.installUpdateApk) {
+        if (!plugin?.installUpdateApk) {
+            state.openReleasePage();
+            return;
+        }
+        if (!state.downloadedFilePath) {
             if (state.apkUrl) {
                 await get().downloadUpdate({ autoInstall: true });
             } else {
@@ -459,7 +476,7 @@ export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
             await plugin.installUpdateApk({ filePath: state.downloadedFilePath });
             set({ status: 'downloaded' });
         } catch (error) {
-            const msg = error instanceof Error ? error.message : String(error);
+            const msg = updateErrorMessage(error);
             set({
                 status: 'error',
                 errorMessage: `启动安装器失败 (${msg})`,

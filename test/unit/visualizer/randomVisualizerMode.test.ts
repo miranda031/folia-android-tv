@@ -76,6 +76,19 @@ describe('per-song random lyric styles', () => {
         vi.restoreAllMocks();
     });
 
+    it('only draws renderable TV styles without overwriting the saved choices', async () => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android FoliaTV');
+        state().handleSetRandomVisualizerModes(['classic', 'sonnet', 'tilt']);
+        state().handleToggleRandomVisualizerModePerSong(true);
+        await show(song(1));
+        await show(song(2));
+        expect(state().visualizerMode).toBe('tilt');
+        expect(state().randomVisualizerModes).toEqual(['classic', 'sonnet', 'tilt']);
+        await act(async () => state().handleSetRandomVisualizerModes(['sonnet']));
+        expect(state().visualizerMode).toBe('classic');
+        expect(readStoredRandomVisualizerModes()).toEqual(['sonnet']);
+    });
+
     it('draws once per changed song, including equal ids from different providers', async () => {
         state().handleSetRandomVisualizerModes(['classic', 'sonnet', 'tilt']);
         state().handleToggleRandomVisualizerModePerSong(true);

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LyricData } from '@/types';
 import { PlayerState } from '@/types';
 import { currentTime, handoffLyricCurrentTime, lyricCurrentTime } from '@/stores/motionSignals';
+import { useBackgroundLyricHoldStore } from '@/components/app/backgroundThrottling/backgroundLyricHoldStore';
 import { setCurrentLineIndex } from '@/stores/usePlaybackStore';
 import { usePlaybackVisualizerBridge } from '@/components/app/playback/bridges/usePlaybackVisualizerBridge';
 import { buildObsBrowserSourceClock, resolveObsBrowserSourceClockTime } from '@/utils/obsBrowserSource';
@@ -27,7 +28,7 @@ vi.mock('react', async importOriginal => ({
 vi.mock('@/stores/usePlaybackStore', () => ({
     usePlaybackStore: Object.assign(
         (selector: (state: any) => unknown) => selector(env.state),
-        { subscribe: (fn: typeof env.subscriber) => { env.subscriber = fn; return () => {}; } },
+        { getState: () => env.state, subscribe: (fn: typeof env.subscriber) => { env.subscriber = fn; return () => {}; } },
     ),
     selectDisplayLyrics: (state: any) => state.transitionDisplay?.lyrics ?? state.lyrics,
     setCurrentLineIndex: vi.fn(),
@@ -44,9 +45,9 @@ vi.mock('@/services/automix/transitionCue', () => ({ getTransitionHandoffProgres
 
 const lyrics: LyricData = { lines: [{ fullText: 'clip', startTime: 30, endTime: 90, words: [] }] };
 const audio = (url: string, time = 2) => ({ currentSrc: url, currentTime: time, paused: false, ended: false }) as HTMLAudioElement;
-const mount = (incoming: HTMLAudioElement, displayed: HTMLAudioElement | null = null) => {
+const mount = (incoming: HTMLAudioElement, displayed: HTMLAudioElement | null = null, analyser: AnalyserNode | null = null) => {
     usePlaybackVisualizerBridge({
-        audioRef: { current: incoming }, analyserRef: { current: null }, animationFrameRef: { current: 0 },
+        audioRef: { current: incoming }, analyserRef: { current: analyser }, animationFrameRef: { current: 0 },
         effectiveLoopMode: 'off', isNowPlayingStageActive: false, isPlayerCapStageActive: false,
         stageActiveEntryKind: null, stageLyricsSession: null,
         stageLyricsClockRef: { current: { startTimeSec: 0, endTimeSec: 0, baseTimeSec: 0, startedAtMs: null } },
@@ -96,6 +97,35 @@ beforeEach(() => {
 afterEach(() => { env.cleanup.forEach(fn => fn()); vi.unstubAllGlobals(); });
 
 describe('preview lyric clock consumers', () => {
+    it('catches up to a deck paused while the TV was in the background', () => {
+        vi.stubGlobal('navigator', { userAgent: 'Android FoliaTV' });
+        const deck = Object.assign(audio('tv'), { readyState: 4 });
+        env.state.currentLineIndex = -1;
+        mount(deck);
+        frame();
+        useBackgroundLyricHoldStore.setState({ held: true });
+        Object.assign(deck, { currentTime: 32, paused: true });
+        expect(lyricCurrentTime.get()).toBe(1.5);
+        useBackgroundLyricHoldStore.setState({ held: false });
+        expect(lyricCurrentTime.get()).toBe(31.5);
+        expect(currentTime.get()).toBe(32);
+        expect(setCurrentLineIndex).toHaveBeenLastCalledWith(0);
+    });
+
+    it('samples TV bands at 30 Hz while updating lyrics on every frame', () => {
+        vi.stubGlobal('navigator', { userAgent: 'Android FoliaTV' });
+        const getByteFrequencyData = vi.fn();
+        const deck = audio('tv');
+        mount(deck, null, { getByteFrequencyData, frequencyBinCount: 1024 } as unknown as AnalyserNode);
+        env.frame!(0);
+        deck.currentTime = 3;
+        env.frame!(16.67);
+        expect(getByteFrequencyData).toHaveBeenCalledTimes(1);
+        expect(lyricCurrentTime.get()).toBe(2.5);
+        env.frame!(33.33);
+        expect(getByteFrequencyData).toHaveBeenCalledTimes(2);
+    });
+
     it('aligns main and OBS at 31.5 s without changing the 2 s media position or 500 ms manual offset', () => {
         env.starts.set('https://audio.test/preview', 30000);
         mount(audio('https://audio.test/preview'));

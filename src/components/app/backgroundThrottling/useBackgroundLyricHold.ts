@@ -1,3 +1,4 @@
+import { isAndroidTv } from '../../../platform/runtime';
 import { useEffect } from 'react';
 import { useBackgroundLyricHoldStore } from './backgroundLyricHoldStore';
 
@@ -15,6 +16,17 @@ const isLyricHeld = (state: BackgroundThrottlingState, visibility: DocumentVisib
 
 export const useBackgroundLyricHold = () => {
     useEffect(() => {
+        if (isAndroidTv()) {
+            const syncVisibility = () => {
+                useBackgroundLyricHoldStore.setState({ held: document.visibilityState === 'hidden' });
+            };
+            syncVisibility();
+            document.addEventListener('visibilitychange', syncVisibility);
+            return () => {
+                document.removeEventListener('visibilitychange', syncVisibility);
+                useBackgroundLyricHoldStore.setState({ held: false });
+            };
+        }
         const electron = window.electron;
         if (!electron?.getBackgroundThrottlingState) {
             return;

@@ -228,11 +228,17 @@ export function readTvHardwareInfo(): TvHardwareInfo {
     };
 }
 
+let webGl2Supported: boolean | undefined;
+
 export function hasWebGl2Support(): boolean {
     if (typeof document === 'undefined') return true;
+    if (webGl2Supported !== undefined) return webGl2Supported;
     try {
         const canvas = document.createElement('canvas');
-        return Boolean(canvas.getContext('webgl2'));
+        const gl = canvas.getContext('webgl2');
+        webGl2Supported = Boolean(gl);
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+        return webGl2Supported;
     } catch {
         return false;
     }
@@ -488,6 +494,7 @@ export function startTvPerformanceWatchdog(): () => void {
     let lowFpsStreak = 0;
     let lastTrimAt = 0;
     let sampleRaf = 0;
+    let stopped = false;
 
     const sampleFpsBurst = (durationMs: number): Promise<number> => new Promise((resolve) => {
         let frames = 0;
@@ -500,6 +507,7 @@ export function startTvPerformanceWatchdog(): () => void {
             }
             if (now - startAt >= durationMs) {
                 const elapsedSec = Math.max(0.1, (now - startAt) / 1000);
+                sampleRaf = 0;
                 resolve(Math.min(60, Math.round(frames / elapsedSec)));
                 return;
             }
@@ -508,9 +516,16 @@ export function startTvPerformanceWatchdog(): () => void {
         sampleRaf = requestUncappedAnimationFrame(tick);
     });
 
+    const resetSample = () => {
+        if (sampleRaf) cancelUncappedAnimationFrame(sampleRaf);
+        sampleRaf = 0;
+        lowFpsStreak = 0;
+    };
+    document.addEventListener('visibilitychange', resetSample);
     const intervalId = window.setInterval(() => {
-        if (document.visibilityState !== 'visible') return;
+        if (sampleRaf || document.visibilityState !== 'visible') return;
         void sampleFpsBurst(1200).then((fps) => {
+            if (stopped || document.visibilityState !== 'visible') return;
             const store = useTvPerformanceStore.getState();
             const hw = readTvHardwareInfo();
             useTvPerformanceStore.setState({ liveFps: fps, hardware: hw });
@@ -543,11 +558,6 @@ export function startTvPerformanceWatchdog(): () => void {
                         autoSteppedDown: true,
                     });
                     applyTvTierStorePreferences(nextTier, true);
-                    try {
-                        window.FoliaTvHardware?.trimMemory?.();
-                    } catch {
-                        // ignore
-                    }
                     const tierName = nextTier === 'compat' ? '老电视兼容' : nextTier === 'lite' ? '省电流畅' : '均衡标准';
                     setStatusMessage({
                         type: 'info',
@@ -561,8 +571,10 @@ export function startTvPerformanceWatchdog(): () => void {
     }, 10_000);
 
     return () => {
+        stopped = true;
         window.clearInterval(intervalId);
-        if (sampleRaf) cancelUncappedAnimationFrame(sampleRaf);
+        document.removeEventListener('visibilitychange', resetSample);
+        resetSample();
     };
 }
 

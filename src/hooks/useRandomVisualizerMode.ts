@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { isAndroidTv } from '../platform/runtime';
+import { isTvSafeVisualizerMode, DEFAULT_VISUALIZER_MODE } from '../types/visualizerModes';
+import { useEffect, useMemo, useRef } from 'react';
 import type { SongResult, VisualizerMode } from '../types';
 import { pickRandomVisualizerMode } from '../utils/randomVisualizerModes';
 import type { SetVisualizerModeOptions } from '../stores/useVisualizerSettingsStore';
@@ -9,7 +11,7 @@ export function useRandomVisualizerMode({
     currentSong,
     enabled,
     visualizerMode,
-    modes,
+    modes: savedModes,
     setVisualizerMode,
 }: {
     currentSong: SongResult | null;
@@ -18,6 +20,12 @@ export function useRandomVisualizerMode({
     modes: readonly VisualizerMode[];
     setVisualizerMode: (mode: VisualizerMode, options?: SetVisualizerModeOptions) => void;
 }) {
+    // Keep the saved pool intact for desktop sync. Only draw styles the TV can render.
+    const modes = useMemo(() => {
+        if (!isAndroidTv()) return savedModes;
+        const eligible = savedModes.filter(isTvSafeVisualizerMode);
+        return eligible.length ? eligible : [DEFAULT_VISUALIZER_MODE];
+    }, [savedModes]);
     const observedSongIdRef = useRef<string | null>(null);
     const pendingChoiceRef = useRef<{ songId: string | null; from: VisualizerMode; modes: readonly VisualizerMode[] } | null>(null);
 

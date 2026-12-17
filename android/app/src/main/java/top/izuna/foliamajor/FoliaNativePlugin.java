@@ -818,10 +818,11 @@ public class FoliaNativePlugin extends Plugin {
         Uri treeUri = data == null ? null : data.getData();
         if (treeUri != null) {
             try {
-                getContext().getContentResolver().takePersistableUriPermission(
-                    treeUri,
-                    data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION
-                );
+                if ((data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                    getContext().getContentResolver().takePersistableUriPermission(
+                        treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    );
+                }
             } catch (Exception ignored) {
                 // Some providers do not offer persistable grants; the current grant is still usable.
             }
@@ -1268,25 +1269,30 @@ public class FoliaNativePlugin extends Plugin {
 
     @PluginMethod
     public void spotifyStartLogin(PluginCall call) {
+        String key = call.getString("key");
+        if (key == null || key.isEmpty()) {
+            call.reject("Missing login session");
+            return;
+        }
+        SpotifyAuth.Attempt attempt = SpotifyAuth.begin(key);
         new Thread(() -> {
-            try {
-                String id = SpotifyAuth.signIn(getContext());
-                JSObject result = new JSObject();
-                result.put("signedIn", id != null);
-                result.put("id", id);
-                result.put("reason", SpotifyAuth.lastError());
-                result.put("detail", SpotifyAuth.lastDetail() == null ? "" : SpotifyAuth.lastDetail());
-                if (id != null) result.put("user", toJsUser(SpotifyAuth.profile(getContext())));
-                call.resolve(result);
-            } catch (IOException error) {
-                call.reject("Spotify sign-in failed: " + error.getMessage(), error);
-            }
+            String reason = SpotifyAuth.signIn(getContext(), attempt);
+            JSObject result = new JSObject();
+            result.put("signedIn", reason == null);
+            if (reason != null) result.put("reason", reason);
+            call.resolve(result);
         }, "folia-spotify-login").start();
     }
 
     @PluginMethod
+    public void spotifyReopenLogin(PluginCall call) {
+        if (SpotifyAuth.openPage(getContext(), call.getString("key"))) call.resolve();
+        else call.reject("browser-not-opened");
+    }
+
+    @PluginMethod
     public void spotifyCancelLogin(PluginCall call) {
-        SpotifyAuth.cancel();
+        SpotifyAuth.cancel(call.getString("key"));
         call.resolve();
     }
 
@@ -1387,19 +1393,33 @@ public class FoliaNativePlugin extends Plugin {
             call.reject("Update APK URL is required");
             return;
         }
-        final String safeName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (!TvUpdatePolicy.validName(fileName)) {
+            call.reject("Invalid TV release file name");
+            return;
+        }
+        final String safeName = fileName;
         new Thread(() -> {
             OkHttpClient downloadClient = client.newBuilder()
                 .connectTimeout(25, TimeUnit.SECONDS)
                 .readTimeout(120, TimeUnit.SECONDS)
                 .followRedirects(true)
-                .followSslRedirects(true)
+                .followSslRedirects(false)
                 .build();
-            Request request = new Request.Builder()
+            Request request;
+            try {
+                request = new Request.Builder()
                 .url(url.trim())
                 .header("User-Agent", "Folia-Android-TV-Updater")
                 .get()
                 .build();
+            } catch (IllegalArgumentException invalidUrl) {
+                call.reject("Invalid TV update URL");
+                return;
+            }
+            if (!request.url().isHttps()) {
+                call.reject("HTTPS required for TV updates");
+                return;
+            }
             try (Response response = downloadClient.newCall(request).execute()) {
                 if (!response.isSuccessful() || response.body() == null) {
                     call.reject("HTTP " + response.code());
@@ -1441,9 +1461,15 @@ public class FoliaNativePlugin extends Plugin {
                     }
                     out.flush();
                 }
+                if (!isCompatibleUpdate(getContext(), targetFile)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    targetFile.delete();
+                    call.reject("TV_UPDATE_INCOMPATIBLE", "TV_UPDATE_INCOMPATIBLE");
+                    return;
+                }
                 // Android 7.0 以下外部包安装器可能需要可读权限
                 //noinspection ResultOfMethodCallIgnored
-                targetFile.setReadable(true, false);
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) targetFile.setReadable(true, false);
                 JSObject result = new JSObject();
                 result.put("filePath", targetFile.getAbsolutePath());
                 result.put("size", targetFile.length());
@@ -1452,6 +1478,23 @@ public class FoliaNativePlugin extends Plugin {
                 call.reject("Download failed: " + error.getMessage());
             }
         }, "folia-tv-apk-updater").start();
+    }
+
+    // GET_SIGNATURES also works on the API 21 devices supported by this build.
+    @SuppressWarnings("deprecation")
+    private static boolean isCompatibleUpdate(Context context, File file) throws Exception {
+        File directory = new File(context.getCacheDir(), "updates").getCanonicalFile();
+        if (!directory.equals(file.getCanonicalFile().getParentFile()) || !file.isFile()) return false;
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        int flags = android.content.pm.PackageManager.GET_SIGNATURES;
+        android.content.pm.PackageInfo incoming = pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
+        if (incoming == null) return false;
+        android.content.pm.PackageInfo installed = pm.getPackageInfo(context.getPackageName(), flags);
+        boolean longCodes = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
+        return TvUpdatePolicy.accepts(installed.packageName,
+            longCodes ? installed.getLongVersionCode() : installed.versionCode, installed.signatures,
+            incoming.packageName, longCodes ? incoming.getLongVersionCode() : incoming.versionCode,
+            incoming.signatures, incoming.versionName, file.getName());
     }
 
     /**
@@ -1472,6 +1515,10 @@ public class FoliaNativePlugin extends Plugin {
         Activity activity = getActivity();
         Context context = activity != null ? activity : getContext();
         try {
+            if (!isCompatibleUpdate(context, apkFile)) {
+                call.reject("TV_UPDATE_INCOMPATIBLE", "TV_UPDATE_INCOMPATIBLE");
+                return;
+            }
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             Uri apkUri;

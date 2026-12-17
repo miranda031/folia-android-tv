@@ -108,7 +108,7 @@ export const useStartupExperienceGate = () => {
                 usePlaybackEntryViewStore.getState().closePlaybackEntryViewPrompt();
             }
             const targetGuideVer = appVersion ?? USER_GUIDE_AUTO_OPEN_VERSION;
-            if (lastSeenPonderVersion !== targetGuideVer) {
+            if (targetGuideVer && lastSeenPonderVersion !== targetGuideVer) {
                 useSettingsModalStore.getState().setLastSeenGuideVersion(targetGuideVer);
             }
             return;

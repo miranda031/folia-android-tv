@@ -46,6 +46,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
     edgeStyle = 'rounded',
     collapsed = false,
 }) => {
+    const tv = isAndroidTv();
     const progressRef = useRef<HTMLDivElement>(null);
     const thumbRef = useRef<HTMLDivElement>(null);
     const timeRef = useRef<HTMLSpanElement>(null);
@@ -74,7 +75,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
         // moves the edge about two device pixels a second, so the fill is written only when its edge
         // reaches the next quarter device pixel instead of on every frame.
         const deviceWidth = trackDeviceWidthRef.current;
-        const step = duration > 0 ? getProgressFillStep(clampedValue / duration, deviceWidth) : null;
+        const step = duration > 0 ? getProgressFillStep(clampedValue / duration, deviceWidth, tv) : null;
         const fillMoved = force || step === null || step !== lastFillStepRef.current;
         if (progressRef.current && duration > 0 && fillMoved) {
             lastFillStepRef.current = step;
@@ -101,7 +102,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
             inputRef.current.value = clampedValue.toString();
             lastInputSecondRef.current = displayedSecond;
         }
-    }, [duration, edgeStyle]);
+    }, [duration, edgeStyle, tv]);
 
     useLayoutEffect(() => {
         updateUI(currentTime.get(), true);
@@ -227,7 +228,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
                     type="range"
                     data-tv-nav="player-progress"
                     min={0} max={duration || 100}
-                    step={isAndroidTv() ? 5 : 0.1}
+                    step={tv ? 5 : 0.1}
                     disabled={disabled}
                     defaultValue={0}
                     onPointerDown={handleSeekStart}

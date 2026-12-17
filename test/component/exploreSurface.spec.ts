@@ -35,6 +35,54 @@ const watchEntries = (root: { evaluate: (run: (element: HTMLElement) => void) =>
 });
 const entriesSeen = (page: { evaluate: <T>(run: () => T) => Promise<T> }) => page.evaluate(() => (window as unknown as { exploreEntriesSeen: string[] }).exploreEntriesSeen.splice(0));
 
+test('TV keeps the scrolling list without the moving light or inherited fade updates', async ({ page, mount }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' FoliaTV' }));
+    const component = await mount('exploreSurface');
+    const surface = component.locator('[data-explore-surface]');
+    await expect(component.locator('[data-explore-shelf]').first()).toBeVisible();
+    await expect(component.locator('[data-explore-light]')).toHaveCount(0);
+    await surface.evaluate(element => { element.scrollTop = 120; });
+    await expect.poll(() => surface.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    await expect(surface).not.toHaveAttribute('style', /--ex-top-fade:/);
+});
+
+test('TV keeps focus targets while moving the artwork window across a shelf', async ({ page, mount }) => {
+    await page.setViewportSize({ width: 960, height: 540 });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' FoliaTV' }));
+    const component = await mount('exploreSurface');
+    const shelf = component.locator('[data-explore-shelf]').nth(1);
+    const buttons = shelf.locator('[data-tv-place]');
+    await expect(buttons).toHaveCount(12);
+    await buttons.first().scrollIntoViewIfNeeded();
+    await expect(buttons.first().locator('[data-tv-tile]')).toBeVisible();
+    await expect(buttons.last().locator('[data-tv-tile]')).toHaveCount(0);
+    const height = await buttons.last().evaluate(button => button.getBoundingClientRect().height);
+    await buttons.last().focus();
+    await buttons.last().scrollIntoViewIfNeeded();
+    await expect(buttons.last().locator('[data-tv-tile]')).toBeVisible();
+    await expect(buttons.first().locator('[data-tv-tile]')).toHaveCount(0);
+    await expect(buttons.last()).toBeFocused();
+    expect(await buttons.last().evaluate(button => button.getBoundingClientRect().height)).toBe(height);
+    await expect(buttons).toHaveCount(12);
+    await shelf.locator('[data-explore-card="song"]').first().click();
+    await expect(component.locator('[data-probe-played="song-20 of 8"]')).toBeVisible();
+});
+
+test('TV lead columns keep positions and play the original queue after scrolling', async ({ page, mount }) => {
+    await page.setViewportSize({ width: 1100, height: 720 });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' FoliaTV' }));
+    const component = await mount('exploreSurface');
+    const lead = component.locator('[data-explore-shelf]').first();
+    const lines = lead.locator('[data-explore-row] [data-tv-index]');
+    await expect(lines).toHaveCount(5);
+    await lead.locator('[data-explore-more]').click();
+    await expect(lines).toHaveCount(8);
+    await expect(lines.nth(5)).toHaveCSS('grid-column-start', '2');
+    await expect(lines.nth(5)).toContainText('Song number 10');
+    await lines.nth(5).click();
+    await expect(component.locator('[data-probe-played="song-10 of 9"]')).toBeVisible();
+});
+
 test('explore tab lists the provider sections, plays a song with its section as the queue and opens a card', async ({ mount }) => {
     const component = await mount('exploreSurface');
     const shelves = component.locator('[data-explore-shelf]');

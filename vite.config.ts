@@ -241,6 +241,14 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
           // Rolldown ignores manualChunks once codeSplitting is set, so every manual split lives here.
           codeSplitting: {
             groups: [
+              // Keep the Android entry's static dependency tree together. WebView
+              // otherwise crosses the APK asset bridge for every shared chunk.
+              ...(isCapacitorBuild ? [{
+                name: 'android-start',
+                test: /[\\/]src[\\/]index\.tsx$/,
+                includeDependenciesRecursively: true,
+                priority: 10,
+              }] : []),
               // three.js is a large dependency used only by the diorama 3D visualizer. Split it into its
               // own chunk so it doesn't bloat the main bundle past the PWA precache size limit (each file
               // must stay under workbox.maximumFileSizeToCacheInBytes to be cached for offline use).
