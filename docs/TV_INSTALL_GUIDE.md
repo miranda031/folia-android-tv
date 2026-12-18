@@ -4,7 +4,7 @@
 
 ## 选择安装包
 
-1. 打开 [最新公开版](https://github.com/miranda031/folia-android-tv/releases/latest)，展开 Assets，下载 `Folia-Android-TV-版本号.apk`。页面上没有新版时，请以最新公开版为准。
+1. 打开 [tv.29 预发布版](https://github.com/miranda031/folia-android-tv/releases/tag/v0.7.25-tv.29) 或 [最新稳定版](https://github.com/miranda031/folia-android-tv/releases/latest)，展开 Assets，下载对应的 `Folia-Android-TV-版本号.apk`。预发布版需要手动安装。
 2. 如果发布页列出了 SHA-256，可以在 Windows PowerShell 里运行 `Get-FileHash .\Folia-TV.apk -Algorithm SHA256` 核对内容。这里假设你已把下载的文件重命名为 `Folia-TV.apk`。
 3. 从公开版升级时直接覆盖安装。出现签名不一致时，先确认是否装过自行打包的版本。**不要为了重试直接卸载或清除数据**，这可能删除本地设置、登录状态和播放记录。
 

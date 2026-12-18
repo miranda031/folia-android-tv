@@ -4,11 +4,17 @@
 
 **Lyrics Reimagined for the Living Room // 辞曲新境 · 客厅大屏重构版**
 
-[![Release](https://img.shields.io/github/v/release/miranda031/folia-android-tv?style=for-the-badge&label=TV%20Release&color=0ea5e9)](https://github.com/miranda031/folia-android-tv/releases/latest)
-[![Platform](https://img.shields.io/badge/Platform-Android%20TV%20%7C%20Google%20TV%20%7C%20Projector-10b981?style=for-the-badge&logo=android)](https://github.com/miranda031/folia-android-tv/releases/latest)
+[![tv.29 预发布版](https://img.shields.io/badge/Pre--release-v0.7.25--tv.29-0ea5e9?style=for-the-badge)](https://github.com/miranda031/folia-android-tv/releases/tag/v0.7.25-tv.29)
+[![Platform](https://img.shields.io/badge/Platform-Android%20TV%20%7C%20Google%20TV%20%7C%20Projector-10b981?style=for-the-badge&logo=android)](docs/TV_INSTALL_GUIDE.md)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-f59e0b?style=for-the-badge)](LICENSE)
 
-[**下载最新公开版 APK**](https://github.com/miranda031/folia-android-tv/releases/latest) · [**📺 电视安装与升级指南**](docs/TV_INSTALL_GUIDE.md) · [**上游桌面版仓库**](https://github.com/chthollyphile/folia-major)
+## tv.29 预发布版
+
+修复歌单和电台页“全部”按钮遮挡封面的问题，遥控器焦点框也有了独立的显示空间。
+
+[**下载 tv.29 APK（29.5 MB）**](https://github.com/miranda031/folia-android-tv/releases/download/v0.7.25-tv.29/Folia-Android-TV-0.7.25-tv.29.apk) · [更新说明与校验文件](https://github.com/miranda031/folia-android-tv/releases/tag/v0.7.25-tv.29) · [电视安装与升级指南](docs/TV_INSTALL_GUIDE.md)
+
+[下载稳定版](https://github.com/miranda031/folia-android-tv/releases/latest) · [所有版本](https://github.com/miranda031/folia-android-tv/releases) · [上游桌面版仓库](https://github.com/chthollyphile/folia-major)
 
 </div>
 
@@ -21,7 +27,7 @@
 针对客厅 **3 米视距（10-foot UI）**、**纯遥控器五向键（D-Pad）盲操**以及**智能电视差异巨大的芯片与内存配置**，本项目从底层 Android 原生 Activity 到前端空间焦点引擎、主题工作台与着色器渲染管线进行了全方位电视化改造，让你在家中电视或整面投影墙上享受如同音乐艺术展般的沉浸式逐字歌词与音频可视化体验。
 
 > [!TIP]
-> 在 [GitHub Releases](https://github.com/miranda031/folia-android-tv/releases/latest) 下载文件名为 `Folia-Android-TV-版本号.apk` 的安装包。请先阅读[安装和升级说明](docs/TV_INSTALL_GUIDE.md)。代码分支的版本可能比公开版新。
+> tv.29 需要手动下载安装，应用内更新仅推送稳定版。若提示签名冲突，请先保留原应用并查看[升级说明](docs/TV_INSTALL_GUIDE.md)。
 >
 > Spotify 需要电视上有可用的浏览器，并且网络能访问 Spotify 和所选登录服务。第三方登录的可用性因设备与网络而异。
 
