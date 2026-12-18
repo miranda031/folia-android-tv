@@ -261,7 +261,7 @@ async function fetchJsonText(url: string): Promise<string> {
 }
 
 const currentAppVersion = normalizeVersionTag(
-    typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.7.25-tv.28',
+    typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.7.25-tv.29',
 );
 
 export const useTvUpdateStore = create<TvUpdateState>((set, get) => ({
